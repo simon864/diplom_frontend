@@ -1,0 +1,538 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent } from 'react';
+import { apiFetch } from '../../shared/api/client';
+import { powerValues } from '../../shared/constants/training';
+import type { Ball, BallType, Exercise, ExercisePosition, Line, Point, PowerValue } from '../../shared/types/domain';
+import { SpinPicker } from './SpinPicker';
+
+interface ExerciseEditorProps {
+  token: string;
+  onSaved: (exercise: Exercise) => void;
+  initialExercise?: Exercise;
+  onCancel?: () => void;
+}
+
+const tableSize = { width: 3550, height: 1775 };
+const ballRadius = 34;
+const playArea = {
+  left: 0,
+  right: tableSize.width,
+  top: 0,
+  bottom: tableSize.height,
+};
+const ballDiameter = ballRadius * 2;
+const lineSnapDistance = 95;
+type EditorHistoryItem = { kind: 'ball' | 'line'; id: string };
+
+function getDistance(first: Point, second: Point) {
+  return Math.hypot(first.x - second.x, first.y - second.y);
+}
+
+function isSamePoint(first: Point, second: Point) {
+  return getDistance(first, second) < 1;
+}
+
+function getDrawableLine(line: Line) {
+  const distance = getDistance(line.from, line.to);
+  if (distance <= ballRadius) return line;
+
+  return {
+    ...line,
+    to: {
+      x: line.to.x - ((line.to.x - line.from.x) / distance) * ballRadius,
+      y: line.to.y - ((line.to.y - line.from.y) / distance) * ballRadius,
+    },
+  };
+}
+
+function buildGuideBalls(ball: Ball) {
+  const horizontalDirection = ball.x - playArea.left <= playArea.right - ball.x ? -1 : 1;
+  const verticalDirection = ball.y - playArea.top <= playArea.bottom - ball.y ? -1 : 1;
+  const guides: Array<{ id: string; x: number; y: number; type: BallType }> = [];
+
+  const horizontalLimit = horizontalDirection < 0 ? playArea.left + ballRadius : playArea.right - ballRadius;
+  for (let x = ball.x + horizontalDirection * ballDiameter, index = 1; horizontalDirection < 0 ? x >= horizontalLimit : x <= horizontalLimit; x += horizontalDirection * ballDiameter, index += 1) {
+    guides.push({ id: `${ball.id}-x-${index}`, x, y: ball.y, type: ball.type });
+  }
+
+  const verticalLimit = verticalDirection < 0 ? playArea.top + ballRadius : playArea.bottom - ballRadius;
+  for (let y = ball.y + verticalDirection * ballDiameter, index = 1; verticalDirection < 0 ? y >= verticalLimit : y <= verticalLimit; y += verticalDirection * ballDiameter, index += 1) {
+    guides.push({ id: `${ball.id}-y-${index}`, x: ball.x, y, type: ball.type });
+  }
+
+  return guides;
+}
+
+export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: ExerciseEditorProps) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [balls, setBalls] = useState<Ball[]>([]);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [ballPlacementMode, setBallPlacementMode] = useState<BallType | null>(null);
+  const [lineMode, setLineMode] = useState<BallType | null>(null);
+  const [draftLine, setDraftLine] = useState<Line | null>(null);
+  const [draggedBall, setDraggedBall] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ kind: 'ball' | 'line'; id: string } | null>(null);
+  const [history, setHistory] = useState<EditorHistoryItem[]>([]);
+  const [addBallsWithGuides, setAddBallsWithGuides] = useState(true);
+  const [spin, setSpin] = useState<Point | undefined>();
+  const [power, setPower] = useState<PowerValue | undefined>();
+  const [isSaving, setIsSaving] = useState(false);
+  const [localError, setLocalError] = useState('');
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!initialExercise) return;
+
+    setTitle(initialExercise.title);
+    setDescription(initialExercise.description ?? '');
+    setBalls(
+      (initialExercise.position?.balls ?? []).map((ball, index) => ({
+        id: `${initialExercise.id}-ball-${index}`,
+        x: ball.x * tableSize.width,
+        y: ball.y * tableSize.height,
+        type: ball.type,
+        hasGuides: true,
+      })),
+    );
+    setLines(
+      (initialExercise.position?.lines ?? []).map((line, index) => ({
+        id: `${initialExercise.id}-line-${index}`,
+        from: { x: line.from.x * tableSize.width, y: line.from.y * tableSize.height },
+        to: { x: line.to.x * tableSize.width, y: line.to.y * tableSize.height },
+        type: line.type,
+      })),
+    );
+    setSpin(initialExercise.position?.spin);
+    setPower(initialExercise.position?.power);
+    setHistory([]);
+  }, [initialExercise]);
+
+  const pointerToTable = (event: PointerEvent): Point | null => {
+    if (!tableRef.current) return null;
+    const rect = tableRef.current.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * tableSize.width;
+    const y = ((event.clientY - rect.top) / rect.height) * tableSize.height;
+
+    return {
+      x: Math.min(Math.max(x, playArea.left + ballRadius), playArea.right - ballRadius),
+      y: Math.min(Math.max(y, playArea.top + ballRadius), playArea.bottom - ballRadius),
+    };
+  };
+
+  const snapPointToBall = (point: Point) => {
+    const nearest = balls
+      .map((ball) => ({ ball, distance: getDistance(point, ball) }))
+      .sort((first, second) => first.distance - second.distance)[0];
+
+    return nearest && nearest.distance <= lineSnapDistance ? { x: nearest.ball.x, y: nearest.ball.y } : point;
+  };
+
+  const addBallAt = (type: BallType, point: Point) => {
+    const id = crypto.randomUUID();
+
+    setBalls((current) => [
+      ...current,
+      {
+        id,
+        x: point.x,
+        y: point.y,
+        type,
+        hasGuides: addBallsWithGuides,
+      },
+    ]);
+    setHistory((current) => [...current, { kind: 'ball', id }]);
+  };
+
+  const startLine = (event: PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const point = pointerToTable(event);
+    if (!point) return;
+
+    if (ballPlacementMode) {
+      addBallAt(ballPlacementMode, point);
+      return;
+    }
+
+    if (!lineMode) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const snappedPoint = snapPointToBall(point);
+    setDraftLine({ id: crypto.randomUUID(), from: snappedPoint, to: snappedPoint, type: lineMode });
+    setSelected(null);
+  };
+
+  const movePointer = (event: PointerEvent<HTMLDivElement>) => {
+    const point = pointerToTable(event);
+    if (!point) return;
+
+    if (draggedBall) {
+      setBalls((current) => {
+        const previousBall = current.find((ball) => ball.id === draggedBall);
+        if (!previousBall) return current;
+
+        setLines((linesList) =>
+          linesList.map((line) => ({
+            ...line,
+            from: isSamePoint(line.from, previousBall) ? point : line.from,
+            to: isSamePoint(line.to, previousBall) ? point : line.to,
+          })),
+        );
+
+        setDraftLine((line) =>
+          line
+            ? {
+                ...line,
+                from: isSamePoint(line.from, previousBall) ? point : line.from,
+                to: isSamePoint(line.to, previousBall) ? point : line.to,
+              }
+            : line,
+        );
+
+        return current.map((ball) => (ball.id === draggedBall ? { ...ball, ...point } : ball));
+      });
+      return;
+    }
+
+    if (draftLine) {
+      setDraftLine({ ...draftLine, to: snapPointToBall(point) });
+    }
+  };
+
+  const stopPointer = () => {
+    if (draftLine) {
+      if (getDistance(draftLine.from, draftLine.to) > 10) {
+        setLines((current) => [...current, draftLine]);
+        setHistory((current) => [...current, { kind: 'line', id: draftLine.id }]);
+      }
+      setDraftLine(null);
+    }
+    setDraggedBall(null);
+  };
+
+  const startBallDrag = (event: PointerEvent<HTMLButtonElement>, ballId: string) => {
+    if (lineMode) {
+      const ball = balls.find((item) => item.id === ballId);
+      if (!ball) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setDraftLine({ id: crypto.randomUUID(), from: { x: ball.x, y: ball.y }, to: { x: ball.x, y: ball.y }, type: lineMode });
+      setSelected(null);
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDraggedBall(ballId);
+    setSelected({ kind: 'ball', id: ballId });
+  };
+
+  const undoLastPlaced = () => {
+    setHistory((current) => {
+      const last = current[current.length - 1];
+      if (!last) return current;
+
+      if (last.kind === 'ball') {
+        setBalls((ballsList) => ballsList.filter((ball) => ball.id !== last.id));
+      } else {
+        setLines((linesList) => linesList.filter((line) => line.id !== last.id));
+      }
+
+      if (selected?.id === last.id) {
+        setSelected(null);
+      }
+
+      return current.slice(0, -1);
+    });
+  };
+
+  const deleteSelected = () => {
+    if (!selected) return;
+
+    if (selected.kind === 'ball') {
+      const ball = balls.find((item) => item.id === selected.id);
+      setBalls((current) => current.filter((item) => item.id !== selected.id));
+      if (ball) {
+        setLines((current) => current.filter((line) => !isSamePoint(line.from, ball) && !isSamePoint(line.to, ball)));
+      }
+    } else {
+      setLines((current) => current.filter((line) => line.id !== selected.id));
+    }
+
+    setHistory((current) => current.filter((item) => item.id !== selected.id));
+    setSelected(null);
+  };
+
+  const resetEditor = () => {
+    setTitle('');
+    setDescription('');
+    setBalls([]);
+    setLines([]);
+    setBallPlacementMode(null);
+    setLineMode(null);
+    setDraftLine(null);
+    setDraggedBall(null);
+    setSelected(null);
+    setHistory([]);
+    setSpin(undefined);
+    setPower(undefined);
+    setLocalError('');
+  };
+
+  const save = async () => {
+    setLocalError('');
+    if (title.trim().length < 3) {
+      setLocalError('Название должно быть не короче 3 символов.');
+      return;
+    }
+
+    setIsSaving(true);
+
+    const position: ExercisePosition = {
+      balls: balls.map((ball) => ({
+        x: Number((ball.x / tableSize.width).toFixed(3)),
+        y: Number((ball.y / tableSize.height).toFixed(3)),
+        type: ball.type,
+      })),
+      lines: lines.map((line) => ({
+        from: {
+          x: Number((line.from.x / tableSize.width).toFixed(3)),
+          y: Number((line.from.y / tableSize.height).toFixed(3)),
+        },
+        to: {
+          x: Number((line.to.x / tableSize.width).toFixed(3)),
+          y: Number((line.to.y / tableSize.height).toFixed(3)),
+        },
+        type: line.type,
+      })),
+      ...(spin ? { spin } : {}),
+      ...(power ? { power } : {}),
+    };
+
+    try {
+      const data = await apiFetch<{ ok: true; exercise: Exercise }>(initialExercise ? `/exercises/${initialExercise.id}` : '/exercises', token, {
+        method: initialExercise ? 'PUT' : 'POST',
+        body: JSON.stringify({
+          title: title.trim(),
+          description: description.trim() || null,
+          folderId: initialExercise ? initialExercise.folderId : null,
+          position,
+        }),
+      });
+      onSaved(data.exercise);
+      if (!initialExercise) {
+        resetEditor();
+      }
+    } catch (caught) {
+      setLocalError(caught instanceof Error ? caught.message : 'Не удалось сохранить упражнение');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <section className="exercise-workspace">
+      <div className="panel table-panel exercise-table-panel">
+        <div className="panel-head exercise-table-head">
+          <div>
+            <h2>Схема упражнения</h2>
+            <small className="muted-text">{lineMode ? 'Режим рисования линии включен' : 'Редактор стола'}</small>
+          </div>
+          <div className="inline-pill-list">
+            <span className="pill">{balls.length} шар.</span>
+            <span className="pill">{lines.length} лин.</span>
+          </div>
+        </div>
+
+        <div className="table-stage">
+          <div
+            ref={tableRef}
+            className={`billiard-table ${lineMode ? 'drawing' : ''}`}
+            onPointerDown={startLine}
+            onPointerMove={movePointer}
+            onPointerUp={stopPointer}
+            onPointerCancel={stopPointer}
+            onPointerLeave={stopPointer}
+          >
+            <svg viewBox={`0 0 ${tableSize.width} ${tableSize.height}`} className="table-lines">
+              <defs>
+                <marker id="arrow-solid" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+                  <path d="M 1.2 1.1 L 7 4 L 1.2 6.9 z" className="arrow-head solid" />
+                </marker>
+                <marker id="arrow-dashed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
+                  <path d="M 1.2 1.1 L 7 4 L 1.2 6.9 z" className="arrow-head dashed" />
+                </marker>
+              </defs>
+              {[...lines, ...(draftLine ? [draftLine] : [])].map((line) => {
+                const drawableLine = getDrawableLine(line);
+
+                return (
+                <line
+                  key={line.id}
+                  x1={drawableLine.from.x}
+                  y1={drawableLine.from.y}
+                  x2={drawableLine.to.x}
+                  y2={drawableLine.to.y}
+                  className={`${line.type} ${selected?.kind === 'line' && selected.id === line.id ? 'selected' : ''}`}
+                  markerEnd={`url(#arrow-${line.type})`}
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    setSelected({ kind: 'line', id: line.id });
+                  }}
+                />
+                );
+              })}
+            </svg>
+
+            {balls
+              .filter((ball) => ball.hasGuides ?? true)
+              .flatMap(buildGuideBalls)
+              .map((guide) => (
+                <span
+                  key={guide.id}
+                  className={`ghost-ball ${guide.type}`}
+                  style={{
+                    left: `${(guide.x / tableSize.width) * 100}%`,
+                    top: `${(guide.y / tableSize.height) * 100}%`,
+                  }}
+                  aria-hidden="true"
+                />
+              ))}
+
+            {balls.map((ball) => (
+              <button
+                key={ball.id}
+                className={`ball ${ball.type} ${selected?.kind === 'ball' && selected.id === ball.id ? 'selected' : ''}`}
+                style={{
+                  left: `${(ball.x / tableSize.width) * 100}%`,
+                  top: `${(ball.y / tableSize.height) * 100}%`,
+                }}
+                type="button"
+                aria-label="Шар"
+                onPointerDown={(event) => startBallDrag(event, ball.id)}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="panel editor-tools exercise-tools-panel">
+        <div className="panel-head">
+          <div>
+            <h2>Параметры упражнения</h2>
+            <small className="muted-text">{balls.length} шаров, {lines.length} линий</small>
+          </div>
+          <div className="exercise-editor-actions">
+            <button className="icon-button" type="button" onClick={undoLastPlaced} disabled={history.length === 0} aria-label="Удалить последний элемент" title="Удалить последний элемент">
+              ←
+            </button>
+            <button className="ghost-button" onClick={deleteSelected} disabled={!selected} type="button">
+              Удалить выбранное
+            </button>
+            <button className="ghost-button" onClick={resetEditor} type="button">
+              Очистить
+            </button>
+            {onCancel && (
+              <button className="ghost-button" onClick={onCancel} type="button">
+                Отменить
+              </button>
+            )}
+            <button className="primary-button" onClick={() => void save()} disabled={isSaving} type="button">
+              {isSaving ? 'Сохраняем...' : 'Сохранить'}
+            </button>
+          </div>
+        </div>
+
+        {localError && <div className="alert error">{localError}</div>}
+
+        <div className="exercise-tools-grid">
+          <div className="tool-section exercise-tool-section exercise-main-fields">
+          <h3>Параметры</h3>
+          <label>
+            Название
+            <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Длинный удар в угол" />
+          </label>
+          <label>
+            Описание
+            <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} />
+          </label>
+          </div>
+
+          <div className="tool-section exercise-tool-section">
+          <h3>Шары</h3>
+          <div className="segmented">
+            <button
+              className={ballPlacementMode === 'solid' ? 'active' : ''}
+              onClick={() => {
+                setLineMode(null);
+                setBallPlacementMode((current) => (current === 'solid' ? null : 'solid'));
+              }}
+              type="button"
+            >
+              <span className="ball-dot solid" /> Обычный
+            </button>
+            <button
+              className={ballPlacementMode === 'dashed' ? 'active' : ''}
+              onClick={() => {
+                setLineMode(null);
+                setBallPlacementMode((current) => (current === 'dashed' ? null : 'dashed'));
+              }}
+              type="button"
+            >
+              <span className="ball-dot dashed" /> Пунктирный
+            </button>
+          </div>
+          <button className={`guide-toggle ${addBallsWithGuides ? 'active' : ''}`} type="button" onClick={() => setAddBallsWithGuides((value) => !value)}>
+            {addBallsWithGuides ? 'Новый шар с ориентирами' : 'Новый шар без ориентиров'}
+          </button>
+          </div>
+
+          <div className="tool-section exercise-tool-section lines-tool-section">
+          <h3>Линии</h3>
+          <div className="segmented">
+            <button
+              className={lineMode === 'solid' ? 'active' : ''}
+              onClick={() => {
+                setBallPlacementMode(null);
+                setLineMode(lineMode === 'solid' ? null : 'solid');
+              }}
+              type="button"
+            >
+              Сплошная
+            </button>
+            <button
+              className={lineMode === 'dashed' ? 'active' : ''}
+              onClick={() => {
+                setBallPlacementMode(null);
+                setLineMode(lineMode === 'dashed' ? null : 'dashed');
+              }}
+              type="button"
+            >
+              Пунктир
+            </button>
+          </div>
+          </div>
+
+          <div className="tool-section exercise-tool-section">
+          <h3>Сила удара {power ? power : ''}</h3>
+          <div className="power-grid">
+            {powerValues.map((value) => (
+              <button key={value} className={power === value ? 'selected' : ''} onClick={() => setPower(power === value ? undefined : value)} type="button">
+                {value}
+              </button>
+            ))}
+          </div>
+          </div>
+
+          <div className="tool-section exercise-tool-section">
+          <h3>Винт</h3>
+          <SpinPicker spin={spin} onChange={setSpin} />
+          </div>
+        </div>
+
+      </div>
+    </section>
+  );
+}
