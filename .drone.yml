@@ -49,7 +49,7 @@ steps:
         curl -X POST http://82.179.9.27:8089/deploy \
           -H "Content-Type: application/json" \
           -H "X-Deploy-Token: $DEPLOY_TOKEN" \
-          -d "{\"user\":\"$GITEA_USERNAME\",\"repo\":\"billiard-diary-frontend\",\"tag\":\"$DRONE_COMMIT_SHA\",\"port\":$DEPLOY_PORT,\"reverse_port\":\"$REVERSE_PORT\"}"
+          -d "{\"user\":\"$GITEA_USERNAME\",\"repo\":\"billiard_diary_frontend\",\"tag\":\"$DRONE_COMMIT_SHA\",\"port\":$DEPLOY_PORT,\"reverse_port\":\"$REVERSE_PORT\"}"
     when:
       branch:
         - main
