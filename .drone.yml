@@ -38,14 +38,18 @@ steps:
     environment:
       DEPLOY_TOKEN:
         from_secret: DEPLOY_TOKEN
+      DEPLOY_PORT:
+        from_secret: DEPLOY_PORT
+      REVERSE_PORT:
+        from_secret: REVERSE_PORT
       GITEA_USERNAME:
         from_secret: GITEA_USERNAME
     commands:
       - |
-        curl -X POST http://82.179.9.27:8080/deploy \
+        curl -X POST http://82.179.9.27:8089/deploy \
           -H "Content-Type: application/json" \
           -H "X-Deploy-Token: $DEPLOY_TOKEN" \
-          -d "{\"user\":\"$GITEA_USERNAME\",\"repo\":\"billiard_diary_frontend\",\"tag\":\"$DRONE_COMMIT_SHA\",\"port\":3106}"
+          -d "{\"user\":\"$GITEA_USERNAME\",\"repo\":\"billiard-diary-frontend\",\"tag\":\"$DRONE_COMMIT_SHA\",\"port\":$DEPLOY_PORT,\"reverse_port\":\"$REVERSE_PORT\"}"
     when:
       branch:
         - main
