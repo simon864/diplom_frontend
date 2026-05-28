@@ -16,7 +16,7 @@ steps:
     commands:
       - |
         REGISTRY_URL="82.179.9.27:3000"
-        IMAGE_NAME="$REGISTRY_URL/flash5764/billiard-diary-frontend"
+        IMAGE_NAME="$REGISTRY_URL/flash5764/billiard_diary_frontend"
 
         echo "$GITEA_SECRET_KEY" | podman login "$REGISTRY_URL" \
           --username "$GITEA_USERNAME" \
