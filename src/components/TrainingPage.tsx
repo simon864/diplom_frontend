@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './TrainingPage.css';
 import tableImg from '../assets/images/table.jpg'
+import { API_BASE_URL } from '../shared/api/client';
 
 interface Point {
   x: number;
@@ -29,8 +30,6 @@ interface Training {
   exercises?: Exercise[];
   created_at: string;
 }
-
-const API_BASE_URL = 'http://localhost:3000';
 
 const TrainingPage: React.FC = () => {
   const navigate = useNavigate();

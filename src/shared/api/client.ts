@@ -1,6 +1,6 @@
 import type { ApiError } from '../types/api';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://82.179.9.27:3105';
 
 function getFriendlyErrorMessage(path: string, status: number, error: ApiError) {
   const rawMessage = `${error.message ?? ''}`.toLowerCase();

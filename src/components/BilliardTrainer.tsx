@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './BilliardTrainer.css';
 import tableImg from '../assets/images/table.jpg'
+import { API_BASE_URL } from '../shared/api/client';
 
 interface Point {
   x: number;
@@ -53,8 +54,6 @@ interface ApiResponse {
 }
 
 type PowerValue = 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4;
-
-const API_BASE_URL = 'http://localhost:3000';
 
 const BilliardTrainer: React.FC = () => {
   const navigate = useNavigate();

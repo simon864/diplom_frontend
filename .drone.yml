@@ -24,7 +24,7 @@ steps:
           --tls-verify=false
 
         podman build \
-          --build-arg VITE_API_URL=https://kemsu-it.ru:3105 \
+          --build-arg VITE_API_URL=http://82.179.9.27:3105 \
           -f Dockerfile \
           -t "$IMAGE_NAME:$DRONE_COMMIT_SHA" \
           .
