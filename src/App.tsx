@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AthleteLayout } from './layouts/AthleteLayout/AthleteLayout';
 import { CoachLayout } from './layouts/CoachLayout/CoachLayout';
+import { HeathPage } from './pages/HeathPage/HeathPage';
 import { LoginPage } from './pages/LoginPage/LoginPage';
 import { apiFetch } from './shared/api/client';
 import { clearStoredAuth, readStoredAuth, writeStoredAuth } from './shared/auth/authStorage';
@@ -50,6 +51,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage onLogin={login} />} />
+        <Route path="/heath" element={<HeathPage />} />
         <Route
           path="/*"
           element={
