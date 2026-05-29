@@ -24,6 +24,14 @@ const ballDiameter = ballRadius * 2;
 const lineSnapDistance = 95;
 type EditorHistoryItem = { kind: 'ball' | 'line'; id: string };
 
+function createClientId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 function getDistance(first: Point, second: Point) {
   return Math.hypot(first.x - second.x, first.y - second.y);
 }
@@ -129,7 +137,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
   };
 
   const addBallAt = (type: BallType, point: Point) => {
-    const id = crypto.randomUUID();
+    const id = createClientId();
 
     setBalls((current) => [
       ...current,
@@ -157,7 +165,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
     if (!lineMode) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const snappedPoint = snapPointToBall(point);
-    setDraftLine({ id: crypto.randomUUID(), from: snappedPoint, to: snappedPoint, type: lineMode });
+    setDraftLine({ id: createClientId(), from: snappedPoint, to: snappedPoint, type: lineMode });
     setSelected(null);
   };
 
@@ -217,7 +225,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
       event.preventDefault();
       event.stopPropagation();
       event.currentTarget.setPointerCapture(event.pointerId);
-      setDraftLine({ id: crypto.randomUUID(), from: { x: ball.x, y: ball.y }, to: { x: ball.x, y: ball.y }, type: lineMode });
+      setDraftLine({ id: createClientId(), from: { x: ball.x, y: ball.y }, to: { x: ball.x, y: ball.y }, type: lineMode });
       setSelected(null);
       return;
     }
