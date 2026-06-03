@@ -1,4 +1,4 @@
-import type { BallType, Exercise, Line, Point } from '../../shared/types/domain';
+import type { BallType, Exercise, Line, LineType, Point, StrokeType } from '../../shared/types/domain';
 
 const tableSize = { width: 3550, height: 1775 };
 const ballRadius = 34;
@@ -14,7 +14,27 @@ function getDistance(first: Point, second: Point) {
   return Math.hypot(first.x - second.x, first.y - second.y);
 }
 
+function getBallBaseType(type: BallType): StrokeType {
+  return type.startsWith('dashed') ? 'dashed' : 'solid';
+}
+
+function getLineBaseType(type: LineType): StrokeType {
+  return type.startsWith('dashed') ? 'dashed' : 'solid';
+}
+
+function isArrowType(type: LineType): boolean {
+  return type.endsWith('Arrow');
+}
+
+function ballHasGuides(type: BallType): boolean {
+  return type.endsWith('hasGuides');
+}
+
 function getDrawableLine(line: Line) {
+  if (!isArrowType(line.type)) {
+    return line;
+  }
+
   const distance = getDistance(line.from, line.to);
   if (distance <= ballRadius) return line;
 
@@ -30,16 +50,17 @@ function getDrawableLine(line: Line) {
 function buildGuideBalls(ball: { id: string; x: number; y: number; type: BallType }) {
   const horizontalDirection = ball.x - playArea.left <= playArea.right - ball.x ? -1 : 1;
   const verticalDirection = ball.y - playArea.top <= playArea.bottom - ball.y ? -1 : 1;
-  const guides: Array<{ id: string; x: number; y: number; type: BallType }> = [];
+  const guides: Array<{ id: string; x: number; y: number; type: StrokeType }> = [];
+  const type = getBallBaseType(ball.type);
 
   const horizontalLimit = horizontalDirection < 0 ? playArea.left + ballRadius : playArea.right - ballRadius;
   for (let x = ball.x + horizontalDirection * ballDiameter, index = 1; horizontalDirection < 0 ? x >= horizontalLimit : x <= horizontalLimit; x += horizontalDirection * ballDiameter, index += 1) {
-    guides.push({ id: `${ball.id}-x-${index}`, x, y: ball.y, type: ball.type });
+    guides.push({ id: `${ball.id}-x-${index}`, x, y: ball.y, type });
   }
 
   const verticalLimit = verticalDirection < 0 ? playArea.top + ballRadius : playArea.bottom - ballRadius;
   for (let y = ball.y + verticalDirection * ballDiameter, index = 1; verticalDirection < 0 ? y >= verticalLimit : y <= verticalLimit; y += verticalDirection * ballDiameter, index += 1) {
-    guides.push({ id: `${ball.id}-y-${index}`, x: ball.x, y, type: ball.type });
+    guides.push({ id: `${ball.id}-y-${index}`, x: ball.x, y, type });
   }
 
   return guides;
@@ -61,7 +82,7 @@ export function ExercisePreview({ exercise, showGuides = false, size = 'card' }:
     y: ball.y * tableSize.height,
     type: ball.type,
   }));
-  const guideBalls = showGuides ? tableBalls.flatMap(buildGuideBalls) : [];
+  const guideBalls = showGuides ? tableBalls.filter((ball) => ballHasGuides(ball.type)).flatMap(buildGuideBalls) : [];
 
   return (
     <div className={`exercise-preview ${size === 'full' ? 'full' : ''}`}>
@@ -91,8 +112,8 @@ export function ExercisePreview({ exercise, showGuides = false, size = 'card' }:
                 y1={drawableLine.from.y}
                 x2={drawableLine.to.x}
                 y2={drawableLine.to.y}
-                className={line.type}
-                markerEnd={`url(#preview-arrow-${line.type}-${markerSuffix})`}
+                className={getLineBaseType(line.type)}
+                markerEnd={isArrowType(line.type) ? `url(#preview-arrow-${getLineBaseType(line.type)}-${markerSuffix})` : undefined}
               />
             );
           })}
@@ -111,7 +132,7 @@ export function ExercisePreview({ exercise, showGuides = false, size = 'card' }:
         {tableBalls.map((ball) => (
           <span
             key={ball.id}
-            className={`ball ${ball.type}`}
+            className={`ball ${getBallBaseType(ball.type)}`}
             style={{
               left: `${(ball.x / tableSize.width) * 100}%`,
               top: `${(ball.y / tableSize.height) * 100}%`,

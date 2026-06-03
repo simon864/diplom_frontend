@@ -2,7 +2,9 @@ export type Role = 'admin' | 'coach' | 'athlete';
 export type TrainingType = 'athlete' | 'group';
 export type TrainingStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled' | 'missed';
 export type TrainingItemStatus = 'not_started' | 'in_progress' | 'completed' | 'skipped';
-export type BallType = 'solid' | 'dashed';
+export type StrokeType = 'solid' | 'dashed';
+export type LineType = 'solidLine' | 'dashedLine' | 'soldArrow' | 'dashedArrow';
+export type BallType = StrokeType | 'solidhasGuides' | 'dashedhasGuides';
 export type PowerValue = 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4;
 
 export interface User {
@@ -30,12 +32,12 @@ export interface Line {
   id: string;
   from: Point;
   to: Point;
-  type: BallType;
+  type: LineType;
 }
 
 export interface ExercisePosition {
   balls?: Array<{ x: number; y: number; type: BallType; hasGuides?: boolean }>;
-  lines?: Array<{ from: Point; to: Point; type: BallType }>;
+  lines?: Array<{ from: Point; to: Point; type: LineType }>;
   spin?: Point;
   power?: PowerValue;
 }

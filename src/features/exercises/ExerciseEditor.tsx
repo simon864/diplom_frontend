@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { apiFetch } from '../../shared/api/client';
 import { powerValues } from '../../shared/constants/training';
-import type { Ball, BallType, Exercise, ExercisePosition, Line, Point, PowerValue } from '../../shared/types/domain';
+import type { Ball, BallType, Exercise, ExercisePosition, Line, LineType, Point, PowerValue, StrokeType } from '../../shared/types/domain';
 import { SpinPicker } from './SpinPicker';
 
 interface ExerciseEditorProps {
@@ -36,11 +36,35 @@ function getDistance(first: Point, second: Point) {
   return Math.hypot(first.x - second.x, first.y - second.y);
 }
 
+function getBallBaseType(type: BallType): StrokeType {
+  return type.startsWith('dashed') ? 'dashed' : 'solid';
+}
+
+function getLineBaseType(type: LineType): StrokeType {
+  return type.startsWith('dashed') ? 'dashed' : 'solid';
+}
+
+function isArrowType(type: LineType): boolean {
+  return type.endsWith('Arrow');
+}
+
+function ballHasGuides(type: BallType): boolean {
+  return type.endsWith('hasGuides');
+}
+
+function buildBallType(type: StrokeType, hasGuides: boolean): BallType {
+  return hasGuides ? `${type}hasGuides` : type;
+}
+
 function isSamePoint(first: Point, second: Point) {
   return getDistance(first, second) < 1;
 }
 
 function getDrawableLine(line: Line) {
+  if (!isArrowType(line.type)) {
+    return line;
+  }
+
   const distance = getDistance(line.from, line.to);
   if (distance <= ballRadius) return line;
 
@@ -56,16 +80,17 @@ function getDrawableLine(line: Line) {
 function buildGuideBalls(ball: Ball) {
   const horizontalDirection = ball.x - playArea.left <= playArea.right - ball.x ? -1 : 1;
   const verticalDirection = ball.y - playArea.top <= playArea.bottom - ball.y ? -1 : 1;
-  const guides: Array<{ id: string; x: number; y: number; type: BallType }> = [];
+  const guides: Array<{ id: string; x: number; y: number; type: StrokeType }> = [];
+  const type = getBallBaseType(ball.type);
 
   const horizontalLimit = horizontalDirection < 0 ? playArea.left + ballRadius : playArea.right - ballRadius;
   for (let x = ball.x + horizontalDirection * ballDiameter, index = 1; horizontalDirection < 0 ? x >= horizontalLimit : x <= horizontalLimit; x += horizontalDirection * ballDiameter, index += 1) {
-    guides.push({ id: `${ball.id}-x-${index}`, x, y: ball.y, type: ball.type });
+    guides.push({ id: `${ball.id}-x-${index}`, x, y: ball.y, type });
   }
 
   const verticalLimit = verticalDirection < 0 ? playArea.top + ballRadius : playArea.bottom - ballRadius;
   for (let y = ball.y + verticalDirection * ballDiameter, index = 1; verticalDirection < 0 ? y >= verticalLimit : y <= verticalLimit; y += verticalDirection * ballDiameter, index += 1) {
-    guides.push({ id: `${ball.id}-y-${index}`, x: ball.x, y, type: ball.type });
+    guides.push({ id: `${ball.id}-y-${index}`, x: ball.x, y, type });
   }
 
   return guides;
@@ -76,8 +101,8 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
   const [description, setDescription] = useState('');
   const [balls, setBalls] = useState<Ball[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
-  const [ballPlacementMode, setBallPlacementMode] = useState<BallType | null>(null);
-  const [lineMode, setLineMode] = useState<BallType | null>(null);
+  const [ballPlacementMode, setBallPlacementMode] = useState<StrokeType | null>(null);
+  const [lineMode, setLineMode] = useState<LineType | null>(null);
   const [draftLine, setDraftLine] = useState<Line | null>(null);
   const [draggedBall, setDraggedBall] = useState<string | null>(null);
   const [selected, setSelected] = useState<{ kind: 'ball' | 'line'; id: string } | null>(null);
@@ -100,7 +125,6 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
         x: ball.x * tableSize.width,
         y: ball.y * tableSize.height,
         type: ball.type,
-        hasGuides: true,
       })),
     );
     setLines(
@@ -136,7 +160,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
     return nearest && nearest.distance <= lineSnapDistance ? { x: nearest.ball.x, y: nearest.ball.y } : point;
   };
 
-  const addBallAt = (type: BallType, point: Point) => {
+  const addBallAt = (type: StrokeType, point: Point) => {
     const id = createClientId();
 
     setBalls((current) => [
@@ -145,8 +169,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
         id,
         x: point.x,
         y: point.y,
-        type,
-        hasGuides: addBallsWithGuides,
+        type: buildBallType(type, addBallsWithGuides),
       },
     ]);
     setHistory((current) => [...current, { kind: 'ball', id }]);
@@ -383,8 +406,8 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
                   y1={drawableLine.from.y}
                   x2={drawableLine.to.x}
                   y2={drawableLine.to.y}
-                  className={`${line.type} ${selected?.kind === 'line' && selected.id === line.id ? 'selected' : ''}`}
-                  markerEnd={`url(#arrow-${line.type})`}
+                  className={`${getLineBaseType(line.type)} ${selected?.kind === 'line' && selected.id === line.id ? 'selected' : ''}`}
+                  markerEnd={isArrowType(line.type) ? `url(#arrow-${getLineBaseType(line.type)})` : undefined}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     setSelected({ kind: 'line', id: line.id });
@@ -395,7 +418,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
             </svg>
 
             {balls
-              .filter((ball) => ball.hasGuides ?? true)
+              .filter((ball) => ballHasGuides(ball.type))
               .flatMap(buildGuideBalls)
               .map((guide) => (
                 <span
@@ -412,7 +435,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
             {balls.map((ball) => (
               <button
                 key={ball.id}
-                className={`ball ${ball.type} ${selected?.kind === 'ball' && selected.id === ball.id ? 'selected' : ''}`}
+                className={`ball ${getBallBaseType(ball.type)} ${selected?.kind === 'ball' && selected.id === ball.id ? 'selected' : ''}`}
                 style={{
                   left: `${(ball.x / tableSize.width) * 100}%`,
                   top: `${(ball.y / tableSize.height) * 100}%`,
@@ -501,24 +524,50 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
           <h3>Линии</h3>
           <div className="segmented">
             <button
-              className={lineMode === 'solid' ? 'active' : ''}
+              className={lineMode === 'solidLine' ? 'active' : ''}
               onClick={() => {
                 setBallPlacementMode(null);
-                setLineMode(lineMode === 'solid' ? null : 'solid');
+                setLineMode(lineMode === 'solidLine' ? null : 'solidLine');
               }}
               type="button"
             >
               Сплошная
             </button>
             <button
-              className={lineMode === 'dashed' ? 'active' : ''}
+              className={lineMode === 'dashedLine' ? 'active' : ''}
               onClick={() => {
                 setBallPlacementMode(null);
-                setLineMode(lineMode === 'dashed' ? null : 'dashed');
+                setLineMode(lineMode === 'dashedLine' ? null : 'dashedLine');
               }}
               type="button"
             >
-              Пунктир
+              Пунктирная
+            </button>
+          </div>
+          </div>
+
+          <div className="tool-section exercise-tool-section lines-tool-section">
+          <h3>Стрелки</h3>
+          <div className="segmented">
+            <button
+              className={lineMode === 'soldArrow' ? 'active' : ''}
+              onClick={() => {
+                setBallPlacementMode(null);
+                setLineMode(lineMode === 'soldArrow' ? null : 'soldArrow');
+              }}
+              type="button"
+            >
+              Сплошная
+            </button>
+            <button
+              className={lineMode === 'dashedArrow' ? 'active' : ''}
+              onClick={() => {
+                setBallPlacementMode(null);
+                setLineMode(lineMode === 'dashedArrow' ? null : 'dashedArrow');
+              }}
+              type="button"
+            >
+              Пунктирная
             </button>
           </div>
           </div>
