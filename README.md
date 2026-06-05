@@ -7,6 +7,7 @@ React + TypeScript + Vite frontend для веб-приложения трени
 ```bash
 npm install
 npm run dev
+
 ```
 
 По умолчанию frontend обращается к backend по адресу:
