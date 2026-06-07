@@ -63,7 +63,7 @@ export function AthleteHistoryPage({ token }: { token: string }) {
 
   return (
     <main className="page athlete-page">
-      <PageTitle title="История" subtitle="Прошедшие тренировки" />
+      <PageTitle title="История" subtitle="Прошедшие тренировки" eyebrow="Спортсмен" />
       {notice && <NoticeBanner notice={notice} onClose={() => setNotice(null)} />}
 
       <section className="panel athlete-training-panel">

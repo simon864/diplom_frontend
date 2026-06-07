@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AdminLayout } from './layouts/AdminLayout/AdminLayout';
 import { AthleteLayout } from './layouts/AthleteLayout/AthleteLayout';
 import { CoachLayout } from './layouts/CoachLayout/CoachLayout';
 import { HeathPage } from './pages/HeathPage/HeathPage';
@@ -78,6 +79,10 @@ function RequireAuthenticated({ auth, sessionExpired, children }: { auth: AuthSt
 function RoleLayout({ auth, onLogout }: { auth: AuthState; onLogout: () => void }) {
   const token = auth.token as string;
   const user = auth.user as User;
+
+  if (user.role === 'admin') {
+    return <AdminLayout user={user} token={token} onLogout={onLogout} />;
+  }
 
   if (user.role === 'coach') {
     return <CoachLayout user={user} token={token} onLogout={onLogout} />;

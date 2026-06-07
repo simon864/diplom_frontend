@@ -2,6 +2,7 @@ export type Role = 'admin' | 'coach' | 'athlete';
 export type TrainingType = 'athlete' | 'group';
 export type TrainingStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled' | 'missed';
 export type TrainingItemStatus = 'not_started' | 'in_progress' | 'completed' | 'skipped';
+export type AttendanceStatus = 'unknown' | 'present' | 'absent';
 export type StrokeType = 'solid' | 'dashed';
 export type LineType = 'solidLine' | 'dashedLine' | 'soldArrow' | 'dashedArrow';
 export type BallType = StrokeType | 'solidhasGuides' | 'dashedhasGuides';
@@ -84,6 +85,7 @@ export interface AthleteTraining {
   startsAt: string;
   endsAt: string;
   status: TrainingStatus;
+  attendanceStatus?: AttendanceStatus;
   itemsCount?: number;
   items?: TrainingItem[];
   athlete?: User;
@@ -103,6 +105,18 @@ export interface TrainingEnvelope {
   type: TrainingType;
   athleteTraining?: AthleteTraining;
   groupTraining?: GroupTraining;
+}
+
+
+export interface TrainingComment {
+  id: string | number;
+  athleteTrainingId: string | number;
+  authorId: string | number;
+  authorName: string;
+  text: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
 }
 
 export interface Notice {

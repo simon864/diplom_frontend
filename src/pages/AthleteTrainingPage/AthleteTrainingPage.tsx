@@ -7,6 +7,7 @@ import { powerValues, statusLabels } from '../../shared/constants/training';
 import type { AthleteTraining, Notice, TrainingItem, TrainingItemStatus, TrainingStatus } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
+import { TrainingComments } from '../../shared/ui/TrainingComments';
 
 const itemStatusLabels: Record<TrainingItemStatus, string> = {
   not_started: 'Не начато',
@@ -158,7 +159,7 @@ export function AthleteTrainingPage({ token }: { token: string }) {
 
   return (
     <main className="page athlete-page">
-      <PageTitle title="Тренировка" subtitle={training ? statusLabels[training.status] ?? training.status : 'Загрузка...'} />
+      <PageTitle title="Тренировка" subtitle={training ? statusLabels[training.status] ?? training.status : 'Загрузка...'} eyebrow="Спортсмен" />
       {notice && <NoticeBanner notice={notice} onClose={() => setNotice(null)} />}
 
       {isLoading && <p className="empty-state">Загрузка тренировки...</p>}
@@ -190,6 +191,7 @@ export function AthleteTrainingPage({ token }: { token: string }) {
             </button>
           </div>
           <TrainingItemsList items={items} />
+          <TrainingComments athleteTrainingId={training.id} token={token} mode="athlete" />
         </section>
       )}
 

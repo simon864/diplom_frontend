@@ -107,7 +107,7 @@ export function GroupsPage({ token }: { token: string }) {
       <PageTitle title="Группы" subtitle="Создавайте тренировочные группы и управляйте их составом." />
       {notice && <NoticeBanner notice={notice} onClose={() => setNotice(null)} />}
 
-      <section className="content-grid">
+      <section className="content-grid groups-page-grid">
         <form className="panel training-form" onSubmit={submit}>
           <h2>Новая группа</h2>
           <label>

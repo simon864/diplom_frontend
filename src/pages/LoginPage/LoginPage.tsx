@@ -25,7 +25,7 @@ export function LoginPage({ onLogin }: { onLogin: (token: string, user: User) =>
         body: JSON.stringify({ email, password }),
       });
 
-      if (data.user.role !== 'coach' && data.user.role !== 'athlete') {
+      if (data.user.role !== 'admin' && data.user.role !== 'coach' && data.user.role !== 'athlete') {
         setError('Нет доступа к приложению.');
         return;
       }

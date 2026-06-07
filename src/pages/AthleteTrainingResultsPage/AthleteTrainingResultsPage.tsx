@@ -4,6 +4,7 @@ import { apiFetch } from '../../shared/api/client';
 import type { AthleteTraining, Notice, TrainingItem, TrainingItemStatus } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
+import { TrainingComments } from '../../shared/ui/TrainingComments';
 
 const itemStatusLabels: Record<TrainingItemStatus, string> = {
   not_started: 'Не начато',
@@ -67,7 +68,7 @@ export function AthleteTrainingResultsPage({ token }: { token: string }) {
 
   return (
     <main className="page athlete-page">
-      <PageTitle title="Результаты тренировки" subtitle={isLoading ? 'Загрузка...' : 'Итоги по упражнениям'} />
+      <PageTitle title="Результаты тренировки" subtitle={isLoading ? 'Загрузка...' : 'Итоги по упражнениям'} eyebrow="Спортсмен" />
       {notice && <NoticeBanner notice={notice} onClose={() => setNotice(null)} />}
 
       <section className="panel athlete-training-panel">
@@ -109,6 +110,8 @@ export function AthleteTrainingResultsPage({ token }: { token: string }) {
             ))}
           </div>
         )}
+
+        {training && <TrainingComments athleteTrainingId={training.id} token={token} mode="athlete" />}
       </section>
     </main>
   );

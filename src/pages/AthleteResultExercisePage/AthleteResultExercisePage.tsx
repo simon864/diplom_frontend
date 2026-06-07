@@ -54,7 +54,7 @@ export function AthleteResultExercisePage({ token }: { token: string }) {
 
   return (
     <main className="page athlete-page">
-      <PageTitle title={item?.exercise?.title ?? 'Упражнение'} subtitle={isLoading ? 'Загрузка...' : 'Схема и параметры'} />
+      <PageTitle title={item?.exercise?.title ?? 'Упражнение'} subtitle={isLoading ? 'Загрузка...' : 'Схема и параметры'} eyebrow="Спортсмен" />
       {notice && <NoticeBanner notice={notice} onClose={() => setNotice(null)} />}
 
       <section className="exercise-detail-layout">

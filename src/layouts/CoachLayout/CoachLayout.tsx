@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { AthleteDetailPage } from '../../pages/AthleteDetailPage/AthleteDetailPage';
 import { AthletesPage } from '../../pages/AthletesPage/AthletesPage';
+import { AnalyticsPage } from '../../pages/AnalyticsPage/AnalyticsPage';
 import { CalendarPage } from '../../pages/CalendarPage/CalendarPage';
 import { CreateTrainingPage } from '../../pages/CreateTrainingPage/CreateTrainingPage';
 import { ExerciseDetailPage } from '../../pages/ExerciseDetailPage/ExerciseDetailPage';
@@ -41,6 +42,7 @@ export function CoachLayout({ user, token, onLogout }: CoachLayoutProps) {
           <NavLink to="/library">Библиотека</NavLink>
           <NavLink to="/athletes">Спортсмены</NavLink>
           <NavLink to="/groups">Группы</NavLink>
+          <NavLink to="/analytics">Аналитика</NavLink>
         </nav>
 
         <div className="sidebar-footer">
@@ -65,7 +67,7 @@ export function CoachLayout({ user, token, onLogout }: CoachLayoutProps) {
         <Routes>
           <Route path="/" element={<CalendarPage token={token} />} />
           <Route path="/calendar/new/:date" element={<CreateTrainingPage token={token} />} />
-          <Route path="/calendar/:type/:id" element={<TrainingDetailsPage token={token} />} />
+          <Route path="/calendar/:type/:id" element={<TrainingDetailsPage token={token} user={user} />} />
           <Route path="/exercises" element={<ExercisesPage token={token} />} />
           <Route path="/library" element={<LibraryPage token={token} />} />
           <Route path="/library/exercises/:id/edit" element={<ExerciseEditPage token={token} />} />
@@ -74,6 +76,7 @@ export function CoachLayout({ user, token, onLogout }: CoachLayoutProps) {
           <Route path="/athletes/:id" element={<AthleteDetailPage token={token} />} />
           <Route path="/groups" element={<GroupsPage token={token} />} />
           <Route path="/groups/:id" element={<GroupDetailPage token={token} />} />
+          <Route path="/analytics" element={<AnalyticsPage token={token} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>

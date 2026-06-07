@@ -61,7 +61,7 @@ export function AthleteTodayPage({ token, user }: { token: string; user: User })
 
   return (
     <main className="page athlete-page">
-      <PageTitle title="Сегодняшние тренировки" subtitle={user.name} />
+      <PageTitle title="Сегодняшние тренировки" subtitle={user.name} eyebrow="Спортсмен" />
       {notice && <NoticeBanner notice={notice} onClose={() => setNotice(null)} />}
 
       <section className="panel athlete-training-panel">
