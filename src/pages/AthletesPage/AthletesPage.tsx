@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { registerUser } from '../../shared/api/auth';
+import { getUsersByRole } from '../../shared/api/users';
+import { addAthleteToGroup, getGroupsWithDetails } from '../../shared/api/groups';
 import type { Group, Notice, User } from '../../shared/types/domain';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
@@ -39,11 +41,11 @@ export function AthletesPage({ token }: { token: string }) {
 
   const load = useCallback(async () => {
     const [athletesResult, groupsResult] = await Promise.allSettled([
-      apiFetch<{ ok: true; users: User[] }>('/users?role=athlete', token),
+      getUsersByRole(token, 'athlete'),
       loadGroupsWithAthletes(token),
     ]);
 
-    if (athletesResult.status === 'fulfilled') setAthletes(athletesResult.value.users);
+    if (athletesResult.status === 'fulfilled') setAthletes(athletesResult.value);
     if (groupsResult.status === 'fulfilled') setGroups(groupsResult.value);
 
     const failures = [athletesResult, groupsResult]
@@ -71,21 +73,15 @@ export function AthletesPage({ token }: { token: string }) {
     setIsSaving(true);
 
     try {
-      const created = await apiFetch<{ ok: true; accessToken: string; user: User }>('/auth/register', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: form.name.trim(),
-          email: form.email.trim(),
-          password: form.password,
-          role: 'athlete',
-        }),
+      const created = await registerUser(token, {
+        name: form.name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        role: 'athlete',
       });
 
       if (form.groupId) {
-        await apiFetch<{ ok: true }>(`/groups/${form.groupId}/athletes`, token, {
-          method: 'POST',
-          body: JSON.stringify({ athleteId: Number(created.user.id) }),
-        });
+        await addAthleteToGroup(token, form.groupId, Number(created.user.id));
       }
 
       setForm(emptyForm);
@@ -193,15 +189,7 @@ export function AthletesPage({ token }: { token: string }) {
 }
 
 async function loadGroupsWithAthletes(token: string) {
-  const data = await apiFetch<{ ok: true; groups: Group[] }>('/groups', token);
-  const details = await Promise.all(
-    data.groups.map(async (group) => {
-      const detail = await apiFetch<{ ok: true; group: Group }>(`/groups/${group.id}`, token);
-      return detail.group;
-    }),
-  );
-
-  return details;
+  return getGroupsWithDetails(token);
 }
 
 function buildAthleteGroupsMap(groups: Group[]) {

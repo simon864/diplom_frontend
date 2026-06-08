@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { login } from '../../shared/api/auth';
 import type { User } from '../../shared/types/domain';
 
 export function LoginPage({ onLogin }: { onLogin: (token: string, user: User) => void }) {
@@ -20,10 +20,7 @@ export function LoginPage({ onLogin }: { onLogin: (token: string, user: User) =>
     setIsLoading(true);
 
     try {
-      const data = await apiFetch<{ ok: true; accessToken: string; user: User }>('/auth/login', null, {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
+      const data = await login({ email, password });
 
       if (data.user.role !== 'admin' && data.user.role !== 'coach' && data.user.role !== 'athlete') {
         setError('Нет доступа к приложению.');

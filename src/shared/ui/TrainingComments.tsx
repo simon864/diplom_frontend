@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch } from '../api/client';
+import { createTrainingComment, deleteTrainingComment, getTrainingComments, updateTrainingComment } from '../api/trainingComments';
 import type { TrainingComment } from '../types/domain';
+import { formatCommentDate } from './trainingCommentsUtils';
 import { EmptyState } from './EmptyState';
 
 interface TrainingCommentsProps {
@@ -10,23 +11,6 @@ interface TrainingCommentsProps {
   currentUserId?: string | number;
   canCreate?: boolean;
 }
-
-function formatCommentDate(value: string) {
-  return new Intl.DateTimeFormat('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value));
-}
-
-function normalizeComment(data: unknown): TrainingComment | null {
-  if (!data || typeof data !== 'object') return null;
-  const record = data as Record<string, unknown>;
-  return (record.comment ?? data) as TrainingComment;
-}
-
 export function TrainingComments({ athleteTrainingId, token, mode, currentUserId, canCreate = false }: TrainingCommentsProps) {
   const [comments, setComments] = useState<TrainingComment[]>([]);
   const [text, setText] = useState('');
@@ -42,8 +26,8 @@ export function TrainingComments({ athleteTrainingId, token, mode, currentUserId
     setMessage(null);
 
     try {
-      const data = await apiFetch<{ ok: true; comments: TrainingComment[] }>(`/trainings/athlete/${athleteTrainingId}/comments`, token);
-      setComments(data.comments ?? []);
+      const data = await getTrainingComments(token, athleteTrainingId);
+      setComments(data);
     } catch (error) {
       setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Не удалось загрузить комментарии.' });
     } finally {
@@ -71,11 +55,7 @@ export function TrainingComments({ athleteTrainingId, token, mode, currentUserId
     setMessage(null);
 
     try {
-      const data = await apiFetch<{ ok: true; comment: TrainingComment }>(`/trainings/athlete/${athleteTrainingId}/comments`, token, {
-        method: 'POST',
-        body: JSON.stringify({ text: nextText }),
-      });
-      const created = normalizeComment(data.comment);
+      const created = await createTrainingComment(token, athleteTrainingId, nextText);
       if (created) setComments((current) => [...current, created]);
       setText('');
       setMessage({ type: 'success', text: 'Комментарий сохранен.' });
@@ -108,11 +88,7 @@ export function TrainingComments({ athleteTrainingId, token, mode, currentUserId
     setMessage(null);
 
     try {
-      const data = await apiFetch<{ ok: true; comment: TrainingComment }>(`/trainings/athlete/${athleteTrainingId}/comments/${commentId}`, token, {
-        method: 'PATCH',
-        body: JSON.stringify({ text: nextText }),
-      });
-      const updated = normalizeComment(data.comment);
+      const updated = await updateTrainingComment(token, athleteTrainingId, commentId, nextText);
       if (updated) {
         setComments((current) => current.map((comment) => (String(comment.id) === String(commentId) ? updated : comment)));
       }
@@ -132,7 +108,7 @@ export function TrainingComments({ athleteTrainingId, token, mode, currentUserId
     setMessage(null);
 
     try {
-      await apiFetch(`/trainings/athlete/${athleteTrainingId}/comments/${deletingComment.id}`, token, { method: 'DELETE' });
+      await deleteTrainingComment(token, athleteTrainingId, deletingComment.id);
       setComments((current) => current.filter((comment) => String(comment.id) !== String(deletingComment.id)));
       setDeletingComment(null);
       setMessage({ type: 'success', text: 'Комментарий удален.' });

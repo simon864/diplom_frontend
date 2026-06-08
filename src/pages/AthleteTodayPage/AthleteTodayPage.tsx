@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { getTrainings, normalizeAthleteTrainings } from '../../shared/api/trainings';
 import { statusLabels } from '../../shared/constants/training';
-import type { AthleteTraining, Notice, TrainingEnvelope, User } from '../../shared/types/domain';
+import type { AthleteTraining, Notice, User } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
-
-interface TrainingsResponse {
-  trainings?: TrainingEnvelope[];
-  athleteTrainings?: AthleteTraining[];
-  data?: TrainingEnvelope[] | AthleteTraining[];
-}
 
 function toDateKey(date: Date) {
   const year = date.getFullYear();
@@ -18,17 +12,6 @@ function toDateKey(date: Date) {
   const day = `${date.getDate()}`.padStart(2, '0');
 
   return `${year}-${month}-${day}`;
-}
-
-function normalizeTrainings(data: TrainingsResponse): AthleteTraining[] {
-  const source = data.trainings ?? data.athleteTrainings ?? data.data ?? [];
-
-  return source
-    .map((item) => {
-      if ('athleteTraining' in item) return item.athleteTraining;
-      return item as AthleteTraining;
-    })
-    .filter(Boolean) as AthleteTraining[];
 }
 
 function formatTimeRange(startsAt: string, endsAt: string) {
@@ -46,8 +29,8 @@ export function AthleteTodayPage({ token, user }: { token: string; user: User })
   const loadTrainings = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await apiFetch<TrainingsResponse>(`/trainings?date=${today}&limit=100`, token);
-      setTrainings(normalizeTrainings(data));
+      const data = await getTrainings(token, { date: today, limit: 100 });
+      setTrainings(normalizeAthleteTrainings(data));
     } catch (error) {
       setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Не удалось загрузить тренировки.' });
     } finally {

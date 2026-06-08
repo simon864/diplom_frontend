@@ -1,18 +1,19 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import { AthleteDetailPage } from '../../pages/AthleteDetailPage/AthleteDetailPage';
-import { AthletesPage } from '../../pages/AthletesPage/AthletesPage';
-import { AnalyticsPage } from '../../pages/AnalyticsPage/AnalyticsPage';
-import { CalendarPage } from '../../pages/CalendarPage/CalendarPage';
-import { CreateTrainingPage } from '../../pages/CreateTrainingPage/CreateTrainingPage';
-import { ExerciseDetailPage } from '../../pages/ExerciseDetailPage/ExerciseDetailPage';
-import { ExerciseEditPage } from '../../pages/ExerciseEditPage/ExerciseEditPage';
-import { ExercisesPage } from '../../pages/ExercisesPage/ExercisesPage';
-import { GroupDetailPage } from '../../pages/GroupDetailPage/GroupDetailPage';
-import { GroupsPage } from '../../pages/GroupsPage/GroupsPage';
-import { LibraryPage } from '../../pages/LibraryPage/LibraryPage';
-import { TrainingDetailsPage } from '../../pages/TrainingDetailsPage/TrainingDetailsPage';
 import type { User } from '../../shared/types/domain';
+
+const AthleteDetailPage = lazy(() => import('../../pages/AthleteDetailPage/AthleteDetailPage').then(({ AthleteDetailPage }) => ({ default: AthleteDetailPage })));
+const AthletesPage = lazy(() => import('../../pages/AthletesPage/AthletesPage').then(({ AthletesPage }) => ({ default: AthletesPage })));
+const AnalyticsPage = lazy(() => import('../../pages/AnalyticsPage/AnalyticsPage').then(({ AnalyticsPage }) => ({ default: AnalyticsPage })));
+const CalendarPage = lazy(() => import('../../pages/CalendarPage/CalendarPage').then(({ CalendarPage }) => ({ default: CalendarPage })));
+const CreateTrainingPage = lazy(() => import('../../pages/CreateTrainingPage/CreateTrainingPage').then(({ CreateTrainingPage }) => ({ default: CreateTrainingPage })));
+const ExerciseDetailPage = lazy(() => import('../../pages/ExerciseDetailPage/ExerciseDetailPage').then(({ ExerciseDetailPage }) => ({ default: ExerciseDetailPage })));
+const ExerciseEditPage = lazy(() => import('../../pages/ExerciseEditPage/ExerciseEditPage').then(({ ExerciseEditPage }) => ({ default: ExerciseEditPage })));
+const ExercisesPage = lazy(() => import('../../pages/ExercisesPage/ExercisesPage').then(({ ExercisesPage }) => ({ default: ExercisesPage })));
+const GroupDetailPage = lazy(() => import('../../pages/GroupDetailPage/GroupDetailPage').then(({ GroupDetailPage }) => ({ default: GroupDetailPage })));
+const GroupsPage = lazy(() => import('../../pages/GroupsPage/GroupsPage').then(({ GroupsPage }) => ({ default: GroupsPage })));
+const LibraryPage = lazy(() => import('../../pages/LibraryPage/LibraryPage').then(({ LibraryPage }) => ({ default: LibraryPage })));
+const TrainingDetailsPage = lazy(() => import('../../pages/TrainingDetailsPage/TrainingDetailsPage').then(({ TrainingDetailsPage }) => ({ default: TrainingDetailsPage })));
 
 interface CoachLayoutProps {
   user: User;
@@ -64,22 +65,32 @@ export function CoachLayout({ user, token, onLogout }: CoachLayoutProps) {
           <strong>Дневник бильярда</strong>
         </header>
 
-        <Routes>
-          <Route path="/" element={<CalendarPage token={token} />} />
-          <Route path="/calendar/new/:date" element={<CreateTrainingPage token={token} />} />
-          <Route path="/calendar/:type/:id" element={<TrainingDetailsPage token={token} user={user} />} />
-          <Route path="/exercises" element={<ExercisesPage token={token} />} />
-          <Route path="/library" element={<LibraryPage token={token} />} />
-          <Route path="/library/exercises/:id/edit" element={<ExerciseEditPage token={token} />} />
-          <Route path="/library/exercises/:id" element={<ExerciseDetailPage token={token} />} />
-          <Route path="/athletes" element={<AthletesPage token={token} />} />
-          <Route path="/athletes/:id" element={<AthleteDetailPage token={token} />} />
-          <Route path="/groups" element={<GroupsPage token={token} />} />
-          <Route path="/groups/:id" element={<GroupDetailPage token={token} />} />
-          <Route path="/analytics" element={<AnalyticsPage token={token} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/" element={<CalendarPage token={token} />} />
+            <Route path="/calendar/new/:date" element={<CreateTrainingPage token={token} />} />
+            <Route path="/calendar/:type/:id" element={<TrainingDetailsPage token={token} user={user} />} />
+            <Route path="/exercises" element={<ExercisesPage token={token} />} />
+            <Route path="/library" element={<LibraryPage token={token} />} />
+            <Route path="/library/exercises/:id/edit" element={<ExerciseEditPage token={token} />} />
+            <Route path="/library/exercises/:id" element={<ExerciseDetailPage token={token} />} />
+            <Route path="/athletes" element={<AthletesPage token={token} />} />
+            <Route path="/athletes/:id" element={<AthleteDetailPage token={token} />} />
+            <Route path="/groups" element={<GroupsPage token={token} />} />
+            <Route path="/groups/:id" element={<GroupDetailPage token={token} />} />
+            <Route path="/analytics" element={<AnalyticsPage token={token} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </div>
     </div>
+  );
+}
+
+function PageFallback() {
+  return (
+    <main className="page">
+      <div className="empty-state">Загрузка...</div>
+    </main>
   );
 }

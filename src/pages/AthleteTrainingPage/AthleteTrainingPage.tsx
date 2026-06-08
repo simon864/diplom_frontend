@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ExercisePreview } from '../../features/exercises/ExercisePreview';
 import { SpinPicker } from '../../features/exercises/SpinPicker';
-import { apiFetch } from '../../shared/api/client';
+import { getAthleteTraining, readAthleteTraining, updateAthleteTrainingItemResult, updateAthleteTrainingItemStatus, updateAthleteTrainingStatus } from '../../shared/api/trainings';
 import { powerValues, statusLabels } from '../../shared/constants/training';
 import type { AthleteTraining, Notice, TrainingItem, TrainingItemStatus, TrainingStatus } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
@@ -15,15 +15,6 @@ const itemStatusLabels: Record<TrainingItemStatus, string> = {
   completed: 'Выполнено',
   skipped: 'Пропущено',
 };
-
-function readTraining(data: unknown): AthleteTraining | null {
-  if (data && typeof data === 'object') {
-    const record = data as Record<string, unknown>;
-    return (record.athleteTraining ?? record.training ?? record.data ?? null) as AthleteTraining | null;
-  }
-
-  return null;
-}
 
 function sortItems(items: TrainingItem[]) {
   return [...items].sort((first, second) => first.orderIndex - second.orderIndex);
@@ -67,8 +58,8 @@ export function AthleteTrainingPage({ token }: { token: string }) {
 
     setIsLoading(true);
     try {
-      const data = await apiFetch<unknown>(`/trainings/athlete/${id}`, token);
-      const nextTraining = readTraining(data);
+      const data = await getAthleteTraining(token, id);
+      const nextTraining = readAthleteTraining(data);
       if (!nextTraining) {
         setNotice({ type: 'error', text: 'Тренировка не найдена.' });
         return;
@@ -87,26 +78,17 @@ export function AthleteTrainingPage({ token }: { token: string }) {
 
   const patchTrainingStatus = async (status: TrainingStatus) => {
     if (!id) return;
-    await apiFetch(`/trainings/athlete/${id}/status`, token, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
+    await updateAthleteTrainingStatus(token, id, status);
   };
 
   const patchItemStatus = async (item: TrainingItem, status: TrainingItemStatus) => {
     if (!id || !item.id) return;
-    await apiFetch(`/trainings/athlete/${id}/items/${item.id}/status`, token, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
+    await updateAthleteTrainingItemStatus(token, id, item.id, status);
   };
 
   const patchItemResult = async (item: TrainingItem, resultAttempts: number, resultSuccesses: number) => {
     if (!id || !item.id) return;
-    await apiFetch(`/trainings/athlete/${id}/items/${item.id}/result`, token, {
-      method: 'PATCH',
-      body: JSON.stringify({ resultAttempts, resultSuccesses }),
-    });
+    await updateAthleteTrainingItemResult(token, id, item.id, resultAttempts, resultSuccesses);
   };
 
   const runAction = async (action: () => Promise<void>) => {

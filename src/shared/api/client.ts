@@ -2,6 +2,7 @@ import type { ApiError } from '../types/api';
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://82.179.9.27:3105';
 
+// Backend errors are normalized here so pages can show user-friendly messages.
 function getFriendlyErrorMessage(path: string, status: number, error: ApiError) {
   const rawMessage = `${error.message ?? ''}`.toLowerCase();
   const code = error.code;
@@ -47,6 +48,7 @@ export async function apiFetch<T>(path: string, token: string | null, options: R
     },
   });
 
+  // Some endpoints may return an empty body, especially after DELETE requests.
   const data = (await response.json().catch(() => ({ ok: false, message: 'Пустой ответ сервера' }))) as T | ApiError;
 
   if (!response.ok) {

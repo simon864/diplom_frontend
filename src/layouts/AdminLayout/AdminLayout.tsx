@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import { AdminCoachesPage } from '../../pages/AdminCoachesPage/AdminCoachesPage';
 import type { User } from '../../shared/types/domain';
+
+const AdminCoachesPage = lazy(() => import('../../pages/AdminCoachesPage/AdminCoachesPage').then(({ AdminCoachesPage }) => ({ default: AdminCoachesPage })));
 
 interface AdminLayoutProps {
   user: User;
@@ -48,11 +49,21 @@ export function AdminLayout({ user, token, onLogout }: AdminLayoutProps) {
           <strong>Дневник бильярда</strong>
         </header>
 
-        <Routes>
-          <Route path="/" element={<AdminCoachesPage token={token} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/" element={<AdminCoachesPage token={token} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </div>
     </div>
+  );
+}
+
+function PageFallback() {
+  return (
+    <main className="page">
+      <div className="empty-state">Загрузка...</div>
+    </main>
   );
 }

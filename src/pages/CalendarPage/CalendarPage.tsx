@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { getTrainings } from '../../shared/api/trainings';
+import { getGroups } from '../../shared/api/groups';
 import { statusLabels } from '../../shared/constants/training';
 import type { Group, GroupTraining, Notice, TrainingEnvelope } from '../../shared/types/domain';
 import { EmptyState } from '../../shared/ui/EmptyState';
@@ -41,11 +42,11 @@ export function CalendarPage({ token }: { token: string }) {
 
     try {
       const [trainingsData, groupsData] = await Promise.all([
-        apiFetch<{ ok: true; trainings: TrainingEnvelope[] }>(`/trainings?dateFrom=${first}&dateTo=${last}&limit=100`, token),
-        apiFetch<{ ok: true; groups: Group[] }>('/groups', token),
+        getTrainings(token, { dateFrom: first, dateTo: last, limit: 100 }),
+        getGroups(token),
       ]);
-      setTrainings(trainingsData.trainings);
-      setGroups(groupsData.groups);
+      setTrainings(trainingsData.trainings ?? []);
+      setGroups(groupsData);
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось загрузить календарь' });
     } finally {

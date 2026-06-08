@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import { AthleteHistoryPage } from '../../pages/AthleteHistoryPage/AthleteHistoryPage';
-import { AthleteResultExercisePage } from '../../pages/AthleteResultExercisePage/AthleteResultExercisePage';
-import { AthleteTodayPage } from '../../pages/AthleteTodayPage/AthleteTodayPage';
-import { AthleteTrainingPage } from '../../pages/AthleteTrainingPage/AthleteTrainingPage';
-import { AthleteTrainingResultsPage } from '../../pages/AthleteTrainingResultsPage/AthleteTrainingResultsPage';
 import type { User } from '../../shared/types/domain';
+
+const AthleteHistoryPage = lazy(() => import('../../pages/AthleteHistoryPage/AthleteHistoryPage').then(({ AthleteHistoryPage }) => ({ default: AthleteHistoryPage })));
+const AthleteResultExercisePage = lazy(() => import('../../pages/AthleteResultExercisePage/AthleteResultExercisePage').then(({ AthleteResultExercisePage }) => ({ default: AthleteResultExercisePage })));
+const AthleteTodayPage = lazy(() => import('../../pages/AthleteTodayPage/AthleteTodayPage').then(({ AthleteTodayPage }) => ({ default: AthleteTodayPage })));
+const AthleteTrainingPage = lazy(() => import('../../pages/AthleteTrainingPage/AthleteTrainingPage').then(({ AthleteTrainingPage }) => ({ default: AthleteTrainingPage })));
+const AthleteTrainingResultsPage = lazy(() => import('../../pages/AthleteTrainingResultsPage/AthleteTrainingResultsPage').then(({ AthleteTrainingResultsPage }) => ({ default: AthleteTrainingResultsPage })));
 
 interface AthleteLayoutProps {
   user: User;
@@ -53,15 +54,25 @@ export function AthleteLayout({ user, token, onLogout }: AthleteLayoutProps) {
           <strong>Дневник бильярда</strong>
         </header>
 
-        <Routes>
-          <Route path="/" element={<AthleteTodayPage token={token} user={user} />} />
-          <Route path="/history" element={<AthleteHistoryPage token={token} />} />
-          <Route path="/trainings/:id" element={<AthleteTrainingPage token={token} />} />
-          <Route path="/trainings/:id/results/:itemId" element={<AthleteResultExercisePage token={token} />} />
-          <Route path="/trainings/:id/results" element={<AthleteTrainingResultsPage token={token} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/" element={<AthleteTodayPage token={token} user={user} />} />
+            <Route path="/history" element={<AthleteHistoryPage token={token} />} />
+            <Route path="/trainings/:id" element={<AthleteTrainingPage token={token} />} />
+            <Route path="/trainings/:id/results/:itemId" element={<AthleteResultExercisePage token={token} />} />
+            <Route path="/trainings/:id/results" element={<AthleteTrainingResultsPage token={token} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </div>
     </div>
+  );
+}
+
+function PageFallback() {
+  return (
+    <main className="page">
+      <div className="empty-state">Загрузка...</div>
+    </main>
   );
 }

@@ -1,27 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { getTrainings, normalizeAthleteTrainings } from '../../shared/api/trainings';
 import { statusLabels } from '../../shared/constants/training';
-import type { AthleteTraining, Notice, TrainingEnvelope } from '../../shared/types/domain';
+import type { AthleteTraining, Notice } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
-
-interface TrainingsResponse {
-  trainings?: TrainingEnvelope[];
-  athleteTrainings?: AthleteTraining[];
-  data?: TrainingEnvelope[] | AthleteTraining[];
-}
-
-function normalizeTrainings(data: TrainingsResponse): AthleteTraining[] {
-  const source = data.trainings ?? data.athleteTrainings ?? data.data ?? [];
-
-  return source
-    .map((item) => {
-      if ('athleteTraining' in item) return item.athleteTraining;
-      return item as AthleteTraining;
-    })
-    .filter(Boolean) as AthleteTraining[];
-}
 
 function formatDateTimeRange(startsAt: string, endsAt: string) {
   const date = new Date(startsAt).toLocaleDateString('ru-RU', {
@@ -45,8 +28,8 @@ export function AthleteHistoryPage({ token }: { token: string }) {
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
 
-      const data = await apiFetch<TrainingsResponse>('/trainings?limit=100', token);
-      const sortedTrainings = normalizeTrainings(data)
+      const data = await getTrainings(token, { limit: 100 });
+      const sortedTrainings = normalizeAthleteTrainings(data)
         .filter((training) => new Date(training.startsAt).getTime() < todayStart.getTime())
         .sort((first, second) => new Date(second.startsAt).getTime() - new Date(first.startsAt).getTime());
       setTrainings(sortedTrainings);

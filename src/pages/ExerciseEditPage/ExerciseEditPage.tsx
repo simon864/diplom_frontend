@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ExerciseEditor } from '../../features/exercises/ExerciseEditor';
-import { apiFetch } from '../../shared/api/client';
+import { getExercise } from '../../shared/api/exercises';
 import type { Exercise, Notice } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
 
-function readExercise(data: unknown): Exercise | null {
-  if (data && typeof data === 'object') {
-    const record = data as Record<string, unknown>;
-    const value = record.exercise ?? record.data;
-    if (value && typeof value === 'object') {
-      return value as Exercise;
-    }
-  }
-
-  return null;
-}
 
 export function ExerciseEditPage({ token }: { token: string }) {
   const { id } = useParams();
@@ -33,8 +22,7 @@ export function ExerciseEditPage({ token }: { token: string }) {
 
     setIsLoading(true);
     try {
-      const data = await apiFetch<unknown>(`/exercises/${id}`, token);
-      const nextExercise = readExercise(data);
+      const nextExercise = await getExercise(token, id);
 
       if (!nextExercise) {
         setNotice({ type: 'error', text: 'Упражнение не найдено.' });

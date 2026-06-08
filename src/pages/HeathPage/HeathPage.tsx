@@ -1,22 +1,11 @@
 import { useEffect, useState } from 'react';
-import { apiFetch } from '../../shared/api/client';
+import { getHeath } from '../../shared/api/health';
+import type { HeathItem } from '../../shared/api/health';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
 import type { Notice } from '../../shared/types/domain';
 
-interface HeathItem {
-  id: string;
-  name: string;
-  description: string | null;
-  createdAt: string;
-}
-
-interface HeathResponse {
-  ok: true;
-  entity: string;
-  items: HeathItem[];
-}
 
 export function HeathPage() {
   const [items, setItems] = useState<HeathItem[]>([]);
@@ -24,7 +13,7 @@ export function HeathPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    apiFetch<HeathResponse>('/heath', null)
+    getHeath()
       .then((data) => {
         setItems(data.items);
       })

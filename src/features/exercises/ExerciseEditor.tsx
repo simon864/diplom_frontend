@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { apiFetch } from '../../shared/api/client';
+import { createExercise, updateExercise } from '../../shared/api/exercises';
 import { powerValues } from '../../shared/constants/training';
-import type { Ball, BallType, Exercise, ExercisePosition, Line, LineType, Point, PowerValue, StrokeType } from '../../shared/types/domain';
+import type { Ball, Exercise, ExercisePosition, Line, LineType, Point, PowerValue, StrokeType } from '../../shared/types/domain';
+import { ExerciseTable } from './ExerciseTable';
 import { SpinPicker } from './SpinPicker';
+import { ballRadius, buildBallType, createClientId, getDistance, isSamePoint, lineSnapDistance, playArea, tableSize, type EditorHistoryItem } from './exerciseGeometry';
 
 interface ExerciseEditorProps {
   token: string;
@@ -11,91 +13,6 @@ interface ExerciseEditorProps {
   initialExercise?: Exercise;
   onCancel?: () => void;
 }
-
-const tableSize = { width: 3550, height: 1775 };
-const ballRadius = 34;
-const playArea = {
-  left: 0,
-  right: tableSize.width,
-  top: 0,
-  bottom: tableSize.height,
-};
-const ballDiameter = ballRadius * 2;
-const lineSnapDistance = 95;
-type EditorHistoryItem = { kind: 'ball' | 'line'; id: string };
-
-function createClientId() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-function getDistance(first: Point, second: Point) {
-  return Math.hypot(first.x - second.x, first.y - second.y);
-}
-
-function getBallBaseType(type: BallType): StrokeType {
-  return type.startsWith('dashed') ? 'dashed' : 'solid';
-}
-
-function getLineBaseType(type: LineType): StrokeType {
-  return type.startsWith('dashed') ? 'dashed' : 'solid';
-}
-
-function isArrowType(type: LineType): boolean {
-  return type.endsWith('Arrow');
-}
-
-function ballHasGuides(type: BallType): boolean {
-  return type.endsWith('hasGuides');
-}
-
-function buildBallType(type: StrokeType, hasGuides: boolean): BallType {
-  return hasGuides ? `${type}hasGuides` : type;
-}
-
-function isSamePoint(first: Point, second: Point) {
-  return getDistance(first, second) < 1;
-}
-
-function getDrawableLine(line: Line) {
-  if (!isArrowType(line.type)) {
-    return line;
-  }
-
-  const distance = getDistance(line.from, line.to);
-  if (distance <= ballRadius) return line;
-
-  return {
-    ...line,
-    to: {
-      x: line.to.x - ((line.to.x - line.from.x) / distance) * ballRadius,
-      y: line.to.y - ((line.to.y - line.from.y) / distance) * ballRadius,
-    },
-  };
-}
-
-function buildGuideBalls(ball: Ball) {
-  const horizontalDirection = ball.x - playArea.left <= playArea.right - ball.x ? -1 : 1;
-  const verticalDirection = ball.y - playArea.top <= playArea.bottom - ball.y ? -1 : 1;
-  const guides: Array<{ id: string; x: number; y: number; type: StrokeType }> = [];
-  const type = getBallBaseType(ball.type);
-
-  const horizontalLimit = horizontalDirection < 0 ? playArea.left + ballRadius : playArea.right - ballRadius;
-  for (let x = ball.x + horizontalDirection * ballDiameter, index = 1; horizontalDirection < 0 ? x >= horizontalLimit : x <= horizontalLimit; x += horizontalDirection * ballDiameter, index += 1) {
-    guides.push({ id: `${ball.id}-x-${index}`, x, y: ball.y, type });
-  }
-
-  const verticalLimit = verticalDirection < 0 ? playArea.top + ballRadius : playArea.bottom - ballRadius;
-  for (let y = ball.y + verticalDirection * ballDiameter, index = 1; verticalDirection < 0 ? y >= verticalLimit : y <= verticalLimit; y += verticalDirection * ballDiameter, index += 1) {
-    guides.push({ id: `${ball.id}-y-${index}`, x: ball.x, y, type });
-  }
-
-  return guides;
-}
-
 export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: ExerciseEditorProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -140,6 +57,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
     setHistory([]);
   }, [initialExercise]);
 
+  // Convert screen pixels to the virtual table coordinate system used for saved exercises.
   const pointerToTable = (event: PointerEvent): Point | null => {
     if (!tableRef.current) return null;
     const rect = tableRef.current.getBoundingClientRect();
@@ -152,6 +70,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
     };
   };
 
+  // Lines can start/end near a ball and still attach exactly to its center for stable editing.
   const snapPointToBall = (point: Point) => {
     const nearest = balls
       .map((ball) => ({ ball, distance: getDistance(point, ball) }))
@@ -260,6 +179,7 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
     setSelected({ kind: 'ball', id: ballId });
   };
 
+  // History stores only placed editor elements, so undo does not affect exercise metadata.
   const undoLastPlaced = () => {
     setHistory((current) => {
       const last = current[current.length - 1];
@@ -343,16 +263,20 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
     };
 
     try {
-      const data = await apiFetch<{ ok: true; exercise: Exercise }>(initialExercise ? `/exercises/${initialExercise.id}` : '/exercises', token, {
-        method: initialExercise ? 'PUT' : 'POST',
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim() || null,
-          folderId: initialExercise ? initialExercise.folderId : null,
-          position,
-        }),
-      });
-      onSaved(data.exercise);
+      const savedExercise = initialExercise
+        ? await updateExercise(token, initialExercise.id, {
+            title: title.trim(),
+            description: description.trim() || null,
+            folderId: initialExercise.folderId,
+            position,
+          })
+        : await createExercise(token, {
+            title: title.trim(),
+            description: description.trim() || null,
+            folderId: null,
+            position,
+          });
+      onSaved(savedExercise);
       if (!initialExercise) {
         resetEditor();
       }
@@ -365,90 +289,19 @@ export function ExerciseEditor({ token, onSaved, initialExercise, onCancel }: Ex
 
   return (
     <section className="exercise-workspace">
-      <div className="panel table-panel exercise-table-panel">
-        <div className="panel-head exercise-table-head">
-          <div>
-            <h2>Схема упражнения</h2>
-            <small className="muted-text">{lineMode ? 'Режим рисования линии включен' : 'Редактор стола'}</small>
-          </div>
-          <div className="inline-pill-list">
-            <span className="pill">{balls.length} шар.</span>
-            <span className="pill">{lines.length} лин.</span>
-          </div>
-        </div>
-
-        <div className="table-stage">
-          <div
-            ref={tableRef}
-            className={`billiard-table ${lineMode ? 'drawing' : ''}`}
-            onPointerDown={startLine}
-            onPointerMove={movePointer}
-            onPointerUp={stopPointer}
-            onPointerCancel={stopPointer}
-            onPointerLeave={stopPointer}
-          >
-            <svg viewBox={`0 0 ${tableSize.width} ${tableSize.height}`} className="table-lines">
-              <defs>
-                <marker id="arrow-solid" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
-                  <path d="M 1.2 1.1 L 7 4 L 1.2 6.9 z" className="arrow-head solid" />
-                </marker>
-                <marker id="arrow-dashed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth">
-                  <path d="M 1.2 1.1 L 7 4 L 1.2 6.9 z" className="arrow-head dashed" />
-                </marker>
-              </defs>
-              {[...lines, ...(draftLine ? [draftLine] : [])].map((line) => {
-                const drawableLine = getDrawableLine(line);
-
-                return (
-                <line
-                  key={line.id}
-                  x1={drawableLine.from.x}
-                  y1={drawableLine.from.y}
-                  x2={drawableLine.to.x}
-                  y2={drawableLine.to.y}
-                  className={`${getLineBaseType(line.type)} ${selected?.kind === 'line' && selected.id === line.id ? 'selected' : ''}`}
-                  markerEnd={isArrowType(line.type) ? `url(#arrow-${getLineBaseType(line.type)})` : undefined}
-                  onPointerDown={(event) => {
-                    event.stopPropagation();
-                    setSelected({ kind: 'line', id: line.id });
-                  }}
-                />
-                );
-              })}
-            </svg>
-
-            {balls
-              .filter((ball) => ballHasGuides(ball.type))
-              .flatMap(buildGuideBalls)
-              .map((guide) => (
-                <span
-                  key={guide.id}
-                  className={`ghost-ball ${guide.type}`}
-                  style={{
-                    left: `${(guide.x / tableSize.width) * 100}%`,
-                    top: `${(guide.y / tableSize.height) * 100}%`,
-                  }}
-                  aria-hidden="true"
-                />
-              ))}
-
-            {balls.map((ball) => (
-              <button
-                key={ball.id}
-                className={`ball ${getBallBaseType(ball.type)} ${selected?.kind === 'ball' && selected.id === ball.id ? 'selected' : ''}`}
-                style={{
-                  left: `${(ball.x / tableSize.width) * 100}%`,
-                  top: `${(ball.y / tableSize.height) * 100}%`,
-                }}
-                type="button"
-                aria-label="Шар"
-                onPointerDown={(event) => startBallDrag(event, ball.id)}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
+      <ExerciseTable
+        balls={balls}
+        lines={lines}
+        draftLine={draftLine}
+        lineMode={lineMode}
+        selected={selected}
+        tableRef={tableRef}
+        onPointerDown={startLine}
+        onPointerMove={movePointer}
+        onPointerUp={stopPointer}
+        onSelectLine={(lineId) => setSelected({ kind: 'line', id: lineId })}
+        onBallPointerDown={startBallDrag}
+      />
       <div className="panel editor-tools exercise-tools-panel">
         <div className="panel-head">
           <div>

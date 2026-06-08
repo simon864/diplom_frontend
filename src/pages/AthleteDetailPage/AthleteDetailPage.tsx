@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { getUser, updateUser, deleteUser } from '../../shared/api/users';
+import { addAthleteToGroup, getGroupsWithDetails, removeAthleteFromGroup } from '../../shared/api/groups';
 import type { Group, Notice, User } from '../../shared/types/domain';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
+import { ConfirmDeleteAthleteModal, ConfirmRemoveFromGroupModal } from './AthleteDetailModals';
 
 interface AthleteEditForm {
   name: string;
@@ -52,12 +54,12 @@ export function AthleteDetailPage({ token }: { token: string }) {
 
     try {
       const [userData, groupsData] = await Promise.all([
-        apiFetch<{ ok: true; user: User }>(`/users/${id}`, token),
+        getUser(token, id),
         loadGroupsWithAthletes(token),
       ]);
 
-      setAthlete(userData.user);
-      setForm({ name: userData.user.name, email: userData.user.email, password: '' });
+      setAthlete(userData);
+      setForm({ name: userData.name, email: userData.email, password: '' });
       setGroups(groupsData);
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось загрузить спортсмена' });
@@ -97,12 +99,9 @@ export function AthleteDetailPage({ token }: { token: string }) {
     }
 
     try {
-      const data = await apiFetch<{ ok: true; user: User }>(`/users/${id}`, token, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
-      setAthlete(data.user);
-      setForm({ name: data.user.name, email: data.user.email, password: '' });
+      const data = await updateUser(token, id, payload);
+      setAthlete(data);
+      setForm({ name: data.name, email: data.email, password: '' });
       setNotice({ type: 'success', text: 'Данные спортсмена обновлены.' });
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось сохранить данные спортсмена' });
@@ -118,10 +117,7 @@ export function AthleteDetailPage({ token }: { token: string }) {
     setNotice(null);
 
     try {
-      await apiFetch<{ ok: true }>(`/groups/${groupId}/athletes`, token, {
-        method: 'POST',
-        body: JSON.stringify({ athleteId: Number(id) }),
-      });
+      await addAthleteToGroup(token, groupId, Number(id));
       setNotice({ type: 'success', text: 'Спортсмен добавлен в группу.' });
       await reloadGroups();
     } catch (caught) {
@@ -138,9 +134,7 @@ export function AthleteDetailPage({ token }: { token: string }) {
     setNotice(null);
 
     try {
-      await apiFetch<{ ok: true }>(`/groups/${pendingRemoveGroup.id}/athletes/${id}`, token, {
-        method: 'DELETE',
-      });
+      await removeAthleteFromGroup(token, pendingRemoveGroup.id, id);
       setNotice({ type: 'success', text: `Спортсмен удален из группы "${pendingRemoveGroup.name}".` });
       setPendingRemoveGroup(null);
       await reloadGroups();
@@ -159,9 +153,7 @@ export function AthleteDetailPage({ token }: { token: string }) {
     setNotice(null);
 
     try {
-      await apiFetch<{ ok: true; user: User }>(`/users/${id}`, token, {
-        method: 'DELETE',
-      });
+      await deleteUser(token, id);
       navigate('/athletes', { replace: true });
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось удалить спортсмена' });
@@ -275,78 +267,6 @@ export function AthleteDetailPage({ token }: { token: string }) {
   );
 }
 
-function ConfirmRemoveFromGroupModal({
-  athleteName,
-  groupName,
-  isSaving,
-  onCancel,
-  onConfirm,
-}: {
-  athleteName: string;
-  groupName: string;
-  isSaving: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-remove-group-title">
-        <h2 id="confirm-remove-group-title">Удалить из группы?</h2>
-        <p>
-          Спортсмен «{athleteName}» будет удален из группы «{groupName}».
-        </p>
-        <div className="modal-actions">
-          <button className="ghost-button" type="button" onClick={onCancel} disabled={isSaving}>
-            Отмена
-          </button>
-          <button className="danger-button" type="button" onClick={onConfirm} disabled={isSaving}>
-            {isSaving ? 'Удаляем...' : 'Удалить из группы'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ConfirmDeleteAthleteModal({
-  athleteName,
-  isDeleting,
-  onCancel,
-  onConfirm,
-}: {
-  athleteName: string;
-  isDeleting: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-athlete-title">
-        <h2 id="confirm-delete-athlete-title">Удалить спортсмена?</h2>
-        <p>
-          Спортсмен «{athleteName}» будет удален. Это действие нельзя отменить.
-        </p>
-        <div className="modal-actions">
-          <button className="ghost-button" type="button" onClick={onCancel} disabled={isDeleting}>
-            Отмена
-          </button>
-          <button className="danger-button" type="button" onClick={onConfirm} disabled={isDeleting}>
-            {isDeleting ? 'Удаляем...' : 'Удалить'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 async function loadGroupsWithAthletes(token: string) {
-  const data = await apiFetch<{ ok: true; groups: Group[] }>('/groups', token);
-  const details = await Promise.all(
-    data.groups.map(async (group) => {
-      const detail = await apiFetch<{ ok: true; group: Group }>(`/groups/${group.id}`, token);
-      return detail.group;
-    }),
-  );
-
-  return details;
+  return getGroupsWithDetails(token);
 }

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { getUsersByRole } from '../../shared/api/users';
+import { addAthleteToGroup, deleteGroup as deleteGroupRequest, getGroup, removeAthleteFromGroup, updateGroup } from '../../shared/api/groups';
 import type { Group, Notice, User } from '../../shared/types/domain';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
+import { ConfirmDeleteGroupModal, ConfirmRemoveAthleteModal } from './GroupDetailModals';
 
 interface GroupEditForm {
   name: string;
@@ -33,8 +35,8 @@ export function GroupDetailPage({ token }: { token: string }) {
 
   const reloadGroup = useCallback(async () => {
     if (!id) return;
-    const groupData = await apiFetch<{ ok: true; group: Group }>(`/groups/${id}`, token);
-    setGroup(groupData.group);
+    const groupData = await getGroup(token, id);
+    setGroup(groupData);
   }, [id, token]);
 
   const load = useCallback(async () => {
@@ -45,12 +47,12 @@ export function GroupDetailPage({ token }: { token: string }) {
 
     try {
       const [groupData, athletesData] = await Promise.all([
-        apiFetch<{ ok: true; group: Group }>(`/groups/${id}`, token),
-        apiFetch<{ ok: true; users: User[] }>('/users?role=athlete', token),
+        getGroup(token, id),
+        getUsersByRole(token, 'athlete'),
       ]);
-      setGroup(groupData.group);
-      setForm({ name: groupData.group.name, description: groupData.group.description ?? '' });
-      setAthletes(athletesData.users);
+      setGroup(groupData);
+      setForm({ name: groupData.name, description: groupData.description ?? '' });
+      setAthletes(athletesData);
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось загрузить группу' });
     } finally {
@@ -80,15 +82,12 @@ export function GroupDetailPage({ token }: { token: string }) {
     setIsSaving(true);
 
     try {
-      const data = await apiFetch<{ ok: true; group: Group }>(`/groups/${id}`, token, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          name: form.name.trim(),
-          description: form.description.trim() || null,
-        }),
+      const data = await updateGroup(token, id, {
+        name: form.name.trim(),
+        description: form.description.trim() || null,
       });
-      setGroup(data.group);
-      setForm({ name: data.group.name, description: data.group.description ?? '' });
+      setGroup(data);
+      setForm({ name: data.name, description: data.description ?? '' });
       setNotice({ type: 'success', text: 'Группа обновлена.' });
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось сохранить группу' });
@@ -104,10 +103,7 @@ export function GroupDetailPage({ token }: { token: string }) {
     setNotice(null);
 
     try {
-      await apiFetch<{ ok: true }>(`/groups/${id}/athletes`, token, {
-        method: 'POST',
-        body: JSON.stringify({ athleteId: Number(athleteId) }),
-      });
+      await addAthleteToGroup(token, id, Number(athleteId));
       setNotice({ type: 'success', text: 'Спортсмен добавлен в группу.' });
       await reloadGroup();
     } catch (caught) {
@@ -124,9 +120,7 @@ export function GroupDetailPage({ token }: { token: string }) {
     setNotice(null);
 
     try {
-      await apiFetch<{ ok: true }>(`/groups/${id}/athletes/${pendingRemoveAthlete.id}`, token, {
-        method: 'DELETE',
-      });
+      await removeAthleteFromGroup(token, id, pendingRemoveAthlete.id);
       setNotice({ type: 'success', text: `Спортсмен ${pendingRemoveAthlete.name} удален из группы.` });
       setPendingRemoveAthlete(null);
       await reloadGroup();
@@ -145,9 +139,7 @@ export function GroupDetailPage({ token }: { token: string }) {
     setNotice(null);
 
     try {
-      await apiFetch<{ ok: true; group: Group }>(`/groups/${id}`, token, {
-        method: 'DELETE',
-      });
+      await deleteGroupRequest(token, id);
       navigate('/groups', { replace: true });
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось удалить группу' });
@@ -262,69 +254,5 @@ export function GroupDetailPage({ token }: { token: string }) {
         />
       )}
     </main>
-  );
-}
-
-function ConfirmRemoveAthleteModal({
-  athleteName,
-  groupName,
-  isSaving,
-  onCancel,
-  onConfirm,
-}: {
-  athleteName: string;
-  groupName: string;
-  isSaving: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-remove-athlete-title">
-        <h2 id="confirm-remove-athlete-title">Удалить из группы?</h2>
-        <p>
-          Спортсмен «{athleteName}» будет удален из группы «{groupName}».
-        </p>
-        <div className="modal-actions">
-          <button className="ghost-button" type="button" onClick={onCancel} disabled={isSaving}>
-            Отмена
-          </button>
-          <button className="danger-button" type="button" onClick={onConfirm} disabled={isSaving}>
-            {isSaving ? 'Удаляем...' : 'Удалить из группы'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ConfirmDeleteGroupModal({
-  groupName,
-  isDeleting,
-  onCancel,
-  onConfirm,
-}: {
-  groupName: string;
-  isDeleting: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-delete-group-title">
-        <h2 id="confirm-delete-group-title">Удалить группу?</h2>
-        <p>
-          Группа «{groupName}» будет удалена. Это действие нельзя отменить.
-        </p>
-        <div className="modal-actions">
-          <button className="ghost-button" type="button" onClick={onCancel} disabled={isDeleting}>
-            Отмена
-          </button>
-          <button className="danger-button" type="button" onClick={onConfirm} disabled={isDeleting}>
-            {isDeleting ? 'Удаляем...' : 'Удалить группу'}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }

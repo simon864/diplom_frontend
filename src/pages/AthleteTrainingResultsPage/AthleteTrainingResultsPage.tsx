@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { getAthleteTraining, readAthleteTraining } from '../../shared/api/trainings';
 import type { AthleteTraining, Notice, TrainingItem, TrainingItemStatus } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
@@ -12,15 +12,6 @@ const itemStatusLabels: Record<TrainingItemStatus, string> = {
   completed: 'Выполнено',
   skipped: 'Пропущено',
 };
-
-function readTraining(data: unknown): AthleteTraining | null {
-  if (data && typeof data === 'object') {
-    const record = data as Record<string, unknown>;
-    return (record.athleteTraining ?? record.training ?? record.data ?? null) as AthleteTraining | null;
-  }
-
-  return null;
-}
 
 function sortItems(items: TrainingItem[]) {
   return [...items].sort((first, second) => first.orderIndex - second.orderIndex);
@@ -48,8 +39,8 @@ export function AthleteTrainingResultsPage({ token }: { token: string }) {
     if (!id) return;
     setIsLoading(true);
     try {
-      const data = await apiFetch<unknown>(`/trainings/athlete/${id}`, token);
-      const nextTraining = readTraining(data);
+      const data = await getAthleteTraining(token, id);
+      const nextTraining = readAthleteTraining(data);
       if (!nextTraining) {
         setNotice({ type: 'error', text: 'Тренировка не найдена.' });
         return;

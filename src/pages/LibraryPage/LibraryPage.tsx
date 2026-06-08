@@ -2,113 +2,16 @@ import type { FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExercisePreview } from '../../features/exercises/ExercisePreview';
-import { apiFetch } from '../../shared/api/client';
+import { createFolder as createFolderRequest, getFolders, renameFolder as renameFolderRequest } from '../../shared/api/folders';
+import { getExercises, moveExerciseToFolder } from '../../shared/api/exercises';
 import type { Exercise, Folder, Notice } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
+import { flattenFolders, isDescendantFolder, normalizeExercise, normalizeFolder, readArray, readEntity, readFolderParents, ROOT_FOLDER_ID, saveFolderParent } from './libraryUtils';
 
 interface LibraryPageProps {
   token: string;
 }
-
-interface FlattenedFolder extends Folder {
-  level: number;
-}
-
-const ROOT_FOLDER_ID = 'root';
-const FOLDER_PARENTS_STORAGE_KEY = 'billiard-library-folder-parents';
-
-function readArray<T>(data: unknown, keys: string[]): T[] {
-  if (Array.isArray(data)) {
-    return data as T[];
-  }
-
-  if (data && typeof data === 'object') {
-    for (const key of keys) {
-      const value = (data as Record<string, unknown>)[key];
-      if (Array.isArray(value)) {
-        return value as T[];
-      }
-    }
-  }
-
-  return [];
-}
-
-function normalizeId(value: unknown): string | null {
-  if (value === null || value === undefined || value === '') {
-    return null;
-  }
-
-  return String(value);
-}
-
-function normalizeFolder(folder: Folder): Folder {
-  return {
-    ...folder,
-    id: String(folder.id),
-    name: folder.name ?? folder.title ?? 'Папка',
-    title: folder.title ?? folder.name ?? 'Папка',
-    parentId: normalizeId(folder.parentId),
-  };
-}
-
-function normalizeExercise(exercise: Exercise): Exercise {
-  return {
-    ...exercise,
-    id: String(exercise.id),
-    folderId: normalizeId(exercise.folderId),
-  };
-}
-
-function flattenFolders(folders: Folder[], parentId: string | null = null, level = 0): FlattenedFolder[] {
-  return folders
-    .filter((folder) => folder.parentId === parentId)
-    .flatMap((folder) => [{ ...folder, level }, ...flattenFolders(folders, folder.id, level + 1)]);
-}
-
-function readEntity<T>(data: unknown, keys: string[]): T | null {
-  if (data && typeof data === 'object') {
-    for (const key of keys) {
-      const value = (data as Record<string, unknown>)[key];
-      if (value && typeof value === 'object') {
-        return value as T;
-      }
-    }
-  }
-
-  return null;
-}
-
-function readFolderParents(): Record<string, string | null> {
-  try {
-    const rawValue = window.localStorage.getItem(FOLDER_PARENTS_STORAGE_KEY);
-    return rawValue ? (JSON.parse(rawValue) as Record<string, string | null>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveFolderParent(folderId: string, parentId: string | null) {
-  const parents = readFolderParents();
-  parents[folderId] = parentId;
-  window.localStorage.setItem(FOLDER_PARENTS_STORAGE_KEY, JSON.stringify(parents));
-}
-
-function isDescendantFolder(folders: Folder[], folderId: string, possibleParentId: string): boolean {
-  const parent = folders.find((folder) => folder.id === possibleParentId);
-
-  if (!parent?.parentId) {
-    return false;
-  }
-
-  if (parent.parentId === folderId) {
-    return true;
-  }
-
-  return isDescendantFolder(folders, folderId, parent.parentId);
-}
-
 export function LibraryPage({ token }: LibraryPageProps) {
   const navigate = useNavigate();
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -142,8 +45,8 @@ export function LibraryPage({ token }: LibraryPageProps) {
     setLoading(true);
     try {
       const [folderData, exerciseData] = await Promise.all([
-        apiFetch<unknown>('/folders', token),
-        apiFetch<unknown>('/exercises?limit=100', token),
+        getFolders(token),
+        getExercises(token, 100),
       ]);
 
       const localParents = readFolderParents();
@@ -156,7 +59,7 @@ export function LibraryPage({ token }: LibraryPageProps) {
           };
         }),
       );
-      setExercises(readArray<Exercise>(exerciseData, ['exercises', 'items', 'data']).map(normalizeExercise));
+      setExercises(exerciseData.map(normalizeExercise));
     } catch (error) {
       setNotice({ type: 'error', text: error instanceof Error ? error.message : 'Не удалось загрузить библиотеку.' });
     } finally {
@@ -183,12 +86,7 @@ export function LibraryPage({ token }: LibraryPageProps) {
 
     setSaving(true);
     try {
-      const data = await apiFetch<unknown>('/folders', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          title: name,
-        }),
-      });
+      const data = await createFolderRequest(token, name);
       const createdFolder = readEntity<Folder>(data, ['folder', 'data']);
       if (createdFolder?.id) {
         saveFolderParent(String(createdFolder.id), selectedFolderId === ROOT_FOLDER_ID ? null : selectedFolderId);
@@ -219,10 +117,7 @@ export function LibraryPage({ token }: LibraryPageProps) {
 
     setSaving(true);
     try {
-      await apiFetch(`/folders/${selectedFolder.id}`, token, {
-        method: 'PATCH',
-        body: JSON.stringify({ title: name }),
-      });
+      await renameFolderRequest(token, selectedFolder.id, name);
       setNotice({ type: 'success', text: 'Папка переименована.' });
       await loadLibrary();
     } catch (error) {
@@ -235,12 +130,7 @@ export function LibraryPage({ token }: LibraryPageProps) {
   const moveExercise = useCallback(async (exerciseId: string, folderId: string) => {
     setSaving(true);
     try {
-      await apiFetch(`/exercises/${exerciseId}`, token, {
-        method: 'PUT',
-        body: JSON.stringify({
-          folderId: folderId === ROOT_FOLDER_ID ? null : Number(folderId),
-        }),
-      });
+      await moveExerciseToFolder(token, exerciseId, folderId === ROOT_FOLDER_ID ? null : Number(folderId));
       setNotice({ type: 'success', text: 'Упражнение перемещено.' });
       await loadLibrary();
     } catch (error) {

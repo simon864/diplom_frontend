@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AdminLayout } from './layouts/AdminLayout/AdminLayout';
-import { AthleteLayout } from './layouts/AthleteLayout/AthleteLayout';
-import { CoachLayout } from './layouts/CoachLayout/CoachLayout';
-import { HeathPage } from './pages/HeathPage/HeathPage';
-import { LoginPage } from './pages/LoginPage/LoginPage';
-import { apiFetch } from './shared/api/client';
+import { getCurrentUser } from './shared/api/auth';
 import { clearStoredAuth, readStoredAuth, writeStoredAuth } from './shared/auth/authStorage';
 import type { AuthState } from './shared/auth/authStorage';
 import type { User } from './shared/types/domain';
 import './App.css';
+
+const AdminLayout = lazy(() => import('./layouts/AdminLayout/AdminLayout').then(({ AdminLayout }) => ({ default: AdminLayout })));
+const AthleteLayout = lazy(() => import('./layouts/AthleteLayout/AthleteLayout').then(({ AthleteLayout }) => ({ default: AthleteLayout })));
+const CoachLayout = lazy(() => import('./layouts/CoachLayout/CoachLayout').then(({ CoachLayout }) => ({ default: CoachLayout })));
+const HeathPage = lazy(() => import('./pages/HeathPage/HeathPage').then(({ HeathPage }) => ({ default: HeathPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage/LoginPage').then(({ LoginPage }) => ({ default: LoginPage })));
 
 function App() {
   const [auth, setAuth] = useState<AuthState>(() => readStoredAuth());
@@ -32,10 +33,10 @@ function App() {
     const token = auth.token;
     if (!token) return;
 
-    apiFetch<{ ok: true; user: User }>('/auth/me', token)
-      .then((data) => {
-        writeStoredAuth(token, data.user);
-        setAuth({ token, user: data.user, isReady: true });
+    getCurrentUser(token)
+      .then((currentUser) => {
+        writeStoredAuth(token, currentUser);
+        setAuth({ token, user: currentUser, isReady: true });
       })
       .catch(() => {
         clearStoredAuth();
@@ -45,25 +46,31 @@ function App() {
   }, [auth.token]);
 
   if (!auth.isReady) {
-    return <div className="boot-screen">Загрузка...</div>;
+    return <RouteFallback />;
   }
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<LoginPage onLogin={login} />} />
-        <Route path="/heath" element={<HeathPage />} />
-        <Route
-          path="/*"
-          element={
-            <RequireAuthenticated auth={auth} sessionExpired={sessionExpired}>
-              <RoleLayout auth={auth} onLogout={logout} />
-            </RequireAuthenticated>
-          }
-        />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage onLogin={login} />} />
+          <Route path="/heath" element={<HeathPage />} />
+          <Route
+            path="/*"
+            element={
+              <RequireAuthenticated auth={auth} sessionExpired={sessionExpired}>
+                <RoleLayout auth={auth} onLogout={logout} />
+              </RequireAuthenticated>
+            }
+          />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
+}
+
+function RouteFallback() {
+  return <div className="boot-screen">Загрузка...</div>;
 }
 
 function RequireAuthenticated({ auth, sessionExpired, children }: { auth: AuthState; sessionExpired: boolean; children: ReactNode }) {

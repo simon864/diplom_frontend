@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { apiFetch } from '../../shared/api/client';
+import { registerUser } from '../../shared/api/auth';
+import { deleteUser, getUsersByRole } from '../../shared/api/users';
 import type { Notice, User } from '../../shared/types/domain';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
@@ -37,8 +38,8 @@ export function AdminCoachesPage({ token }: { token: string }) {
   const loadCoaches = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await apiFetch<{ ok: true; users: User[] }>('/users?role=coach', token);
-      setCoaches(data.users);
+      const data = await getUsersByRole(token, 'coach');
+      setCoaches(data);
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось загрузить тренеров.' });
     } finally {
@@ -61,14 +62,11 @@ export function AdminCoachesPage({ token }: { token: string }) {
 
     setIsSaving(true);
     try {
-      const created = await apiFetch<{ ok: true; accessToken: string; user: User }>('/auth/register', token, {
-        method: 'POST',
-        body: JSON.stringify({
-          name: form.name.trim(),
-          email: form.email.trim(),
-          password: form.password,
-          role: 'coach',
-        }),
+      const created = await registerUser(token, {
+        name: form.name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        role: 'coach',
       });
 
       setForm(emptyForm);
@@ -88,9 +86,7 @@ export function AdminCoachesPage({ token }: { token: string }) {
     setNotice(null);
 
     try {
-      await apiFetch<{ ok: true; user?: User }>(`/users/${coachToDelete.id}`, token, {
-        method: 'DELETE',
-      });
+      await deleteUser(token, coachToDelete.id);
       setNotice({ type: 'success', text: `Тренер ${coachToDelete.name} удален.` });
       setCoachToDelete(null);
       await loadCoaches();

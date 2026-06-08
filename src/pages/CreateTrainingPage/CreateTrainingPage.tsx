@@ -1,19 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
-import type { Exercise, Group, Notice, TrainingEnvelope, User } from '../../shared/types/domain';
-import { EmptyState } from '../../shared/ui/EmptyState';
+import { createTraining as createTrainingRequest } from '../../shared/api/trainings';
+import { getExercises } from '../../shared/api/exercises';
+import { getGroup, getGroups } from '../../shared/api/groups';
+import type { Exercise, Group, Notice, User } from '../../shared/types/domain';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
 import { PageTitle } from '../../shared/ui/PageTitle';
-
-interface DraftTrainingItem {
-  exerciseId: string;
-  targetAttempts: string;
-}
-
-type AthleteItems = Record<string, DraftTrainingItem[]>;
-
+import { GroupAssignments } from './GroupAssignments';
+import type { AthleteItems, DraftTrainingItem } from './createTrainingTypes';
+import { formatFullDate, todayKey } from './createTrainingUtils';
 export function CreateTrainingPage({ token }: { token: string }) {
   const { date } = useParams();
   const navigate = useNavigate();
@@ -39,12 +35,12 @@ export function CreateTrainingPage({ token }: { token: string }) {
 
   const load = useCallback(async () => {
     const [exercisesResult, groupsResult] = await Promise.allSettled([
-      apiFetch<{ ok: true; exercises: Exercise[] }>('/exercises?limit=100', token),
-      apiFetch<{ ok: true; groups: Group[] }>('/groups', token),
+      getExercises(token, 100),
+      getGroups(token),
     ]);
 
-    if (exercisesResult.status === 'fulfilled') setExercises(exercisesResult.value.exercises);
-    if (groupsResult.status === 'fulfilled') setGroups(groupsResult.value.groups);
+    if (exercisesResult.status === 'fulfilled') setExercises(exercisesResult.value);
+    if (groupsResult.status === 'fulfilled') setGroups(groupsResult.value);
 
     const failures = [exercisesResult, groupsResult]
       .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
@@ -66,8 +62,8 @@ export function CreateTrainingPage({ token }: { token: string }) {
       setIsGroupLoading(true);
 
       try {
-        const data = await apiFetch<{ ok: true; group: Group }>(`/groups/${nextGroupId}`, token);
-        const members = data.group.athletes ?? [];
+        const data = await getGroup(token, nextGroupId);
+        const members = data.athletes ?? [];
         setGroupAthletes(members);
         setAthleteItems((current) =>
           members.reduce<AthleteItems>((acc, athlete) => {
@@ -186,10 +182,7 @@ export function CreateTrainingPage({ token }: { token: string }) {
     };
 
     try {
-      await apiFetch<{ ok: true; training: TrainingEnvelope }>('/trainings', token, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      await createTrainingRequest(token, payload);
       navigate('/', { replace: true });
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось создать тренировку' });
@@ -265,117 +258,4 @@ export function CreateTrainingPage({ token }: { token: string }) {
       </section>
     </main>
   );
-}
-
-function GroupAssignments({
-  athletes,
-  exercises,
-  athleteItems,
-  isLoading,
-  onAddItem,
-  onUpdateItem,
-  onRemoveItem,
-}: {
-  athletes: User[];
-  exercises: Exercise[];
-  athleteItems: AthleteItems;
-  isLoading: boolean;
-  onAddItem: (athleteId: string) => void;
-  onUpdateItem: (athleteId: string, index: number, patch: Partial<DraftTrainingItem>) => void;
-  onRemoveItem: (athleteId: string, index: number) => void;
-}) {
-  return (
-    <div className="group-assignments">
-      <div className="panel-head">
-        <h3>Назначения по спортсменам</h3>
-        {isLoading && <span className="pill">Загрузка состава...</span>}
-      </div>
-
-      {!athletes.length && !isLoading && <EmptyState text="В выбранной группе пока нет спортсменов." />}
-
-      {athletes.map((athlete) => (
-        <article className="athlete-assignment-card" key={athlete.id}>
-          <div className="panel-head">
-            <div>
-              <h3>{athlete.name}</h3>
-              <small>{athlete.email}</small>
-            </div>
-            <button className="ghost-button compact" type="button" onClick={() => onAddItem(athlete.id)} disabled={!exercises.length}>
-              Добавить
-            </button>
-          </div>
-
-          <TrainingItemsEditor
-            exercises={exercises}
-            items={athleteItems[athlete.id] ?? []}
-            onUpdate={(index, patch) => onUpdateItem(athlete.id, index, patch)}
-            onRemove={(index) => onRemoveItem(athlete.id, index)}
-            emptyText="Упражнения этому спортсмену не назначены."
-          />
-        </article>
-      ))}
-    </div>
-  );
-}
-
-function TrainingItemsEditor({
-  exercises,
-  items,
-  onUpdate,
-  onRemove,
-  emptyText,
-}: {
-  exercises: Exercise[];
-  items: DraftTrainingItem[];
-  onUpdate: (index: number, patch: Partial<DraftTrainingItem>) => void;
-  onRemove: (index: number) => void;
-  emptyText: string;
-}) {
-  return (
-    <div className="item-list">
-      {items.length > 0 && (
-        <div className="training-item-editor training-item-editor-head" aria-hidden="true">
-          <span>№</span>
-          <strong>Упражнение</strong>
-          <strong>Повторения</strong>
-          <strong />
-        </div>
-      )}
-      {items.map((item, index) => (
-        <div className="training-item-editor" key={`${item.exerciseId}-${index}`}>
-          <span>{index + 1}</span>
-          <select value={item.exerciseId} onChange={(event) => onUpdate(index, { exerciseId: event.target.value })}>
-            {exercises.map((exercise) => (
-              <option key={exercise.id} value={exercise.id}>
-                {exercise.title}
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            min={1}
-            inputMode="numeric"
-            value={item.targetAttempts}
-            onChange={(event) => onUpdate(index, { targetAttempts: event.target.value })}
-          />
-          <button className="icon-button danger" type="button" onClick={() => onRemove(index)} aria-label="Удалить упражнение">
-            ×
-          </button>
-        </div>
-      ))}
-      {!items.length && <EmptyState text={emptyText} />}
-    </div>
-  );
-}
-
-function todayKey() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function formatFullDate(dateKey: string) {
-  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${dateKey}T00:00:00`));
 }

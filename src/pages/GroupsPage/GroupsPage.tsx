@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiFetch } from '../../shared/api/client';
+import { createGroup, getGroups } from '../../shared/api/groups';
+import { getUsersByRole } from '../../shared/api/users';
 import type { Group, Notice, User } from '../../shared/types/domain';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { NoticeBanner } from '../../shared/ui/NoticeBanner';
@@ -33,8 +34,8 @@ export function GroupsPage({ token }: { token: string }) {
     setIsLoadingGroups(true);
 
     try {
-      const data = await apiFetch<{ ok: true; groups: Group[] }>('/groups', token);
-      setGroups(data.groups);
+      const data = await getGroups(token);
+      setGroups(data);
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось загрузить группы' });
     } finally {
@@ -46,8 +47,8 @@ export function GroupsPage({ token }: { token: string }) {
     setIsLoadingAthletes(true);
 
     try {
-      const data = await apiFetch<{ ok: true; users: User[] }>('/users?role=athlete', token);
-      setAthletes(data.users);
+      const data = await getUsersByRole(token, 'athlete');
+      setAthletes(data);
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось загрузить спортсменов' });
     } finally {
@@ -87,13 +88,10 @@ export function GroupsPage({ token }: { token: string }) {
     };
 
     try {
-      const created = await apiFetch<{ ok: true; group: Group }>('/groups', token, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
+      const createdGroup = await createGroup(token, body);
 
       setForm(emptyForm);
-      setNotice({ type: 'success', text: `Группа "${created.group.name}" создана.` });
+      setNotice({ type: 'success', text: `Группа "${createdGroup.name}" создана.` });
       await loadGroups();
     } catch (caught) {
       setNotice({ type: 'error', text: caught instanceof Error ? caught.message : 'Не удалось создать группу' });
